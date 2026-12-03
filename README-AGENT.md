@@ -1,6 +1,6 @@
-# electerm · Agent 串口协作工作台
+# BenchRelay · Agent 串口协作工作台
 
-面向 Windows 上的 OpenWrt / 嵌入式开发。用 electerm 保留工程师熟悉的 SSH、SFTP、Telnet 和串口终端，再让 Codex、Antigravity 等支持 MCP 的外部 Agent 读取同一设备的启动日志。**人和 Agent 可以同时读；Agent 默认不能写。**
+BenchRelay 是面向 Windows 上 OpenWrt / 嵌入式开发的协作终端，基于 electerm。用 electerm 保留工程师熟悉的 SSH、SFTP、Telnet 和串口终端，再让 Codex、Antigravity 等支持 MCP 的外部 Agent 读取同一设备的启动日志。**人和 Agent 可以同时读；Agent 默认不能写。**
 
 > 当前状态：设计阶段。本 fork 目前保留上游功能，以下串口共享、人工授权和协议扩展均未实现，也未发布安装包。
 

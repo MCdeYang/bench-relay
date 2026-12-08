@@ -124,6 +124,13 @@ exports.createWindow = async function (userConfig) {
   // our own origin must be stopped before it loads; the origin is then reused
   // by the IPC sender check.
   globalState.set('appOrigin', installNavGuard(win, opts, shell))
+  // Older builds cached same-version bundles for a year. Clear only the HTTP
+  // cache before the first navigation; user settings and databases are kept.
+  try {
+    await win.webContents.session.clearCache()
+  } catch (err) {
+    console.error('Unable to clear stale renderer cache:', err)
+  }
   // If loading the URL fails (e.g. proxy/firewall interference), show error page
   win.webContents.once('did-fail-load', (event, errorCode, errorDescription) => {
     console.error('Failed to load app URL:', errorCode, errorDescription)

@@ -21,6 +21,7 @@ import { cliSshAuthFields, mergeSshIdentity, upgradeSshBookmark } from '../commo
 import fs from '../common/fs'
 import { parseVv, describeVv } from '../common/parse-vv'
 import { vvToTab } from '../common/vv-to-tab'
+import { applyDefaultKeywordRules } from '../common/moba-standard-rules.js'
 
 function getHost (argv, opts) {
   const arr = argv
@@ -142,6 +143,7 @@ export async function addTabFromCommandLine (store, opts) {
       const parsed = parseQuickConnect(protocolUrl, { defaultAuthType: false })
       if (parsed) {
         if (parsed.type === 'ssh') {
+          if (options.sftpOnly) parsed.sftpMode = true
           if (options.password) parsed.password = options.password
           if (options.passphrase) parsed.passphrase = options.passphrase
         }
@@ -160,7 +162,8 @@ export async function addTabFromCommandLine (store, opts) {
     id: generate(),
     encode: encodes[0],
     envLang: defaultEnvLang,
-    enableSsh: !options.sftpOnly,
+    enableSsh: true,
+    sftpMode: !!options.sftpOnly,
     pane: options.type || 'terminal',
     term: defaultSettings.terminalType,
     startDirectoryLocal: options.initFolder
@@ -214,7 +217,10 @@ export async function addTabFromCommandLine (store, opts) {
       if (options.port && parseInt10(options.port)) parsedFallback.port = parseInt10(options.port)
       if (options.title) parsedFallback.title = options.title
       if (options.setEnv) parsedFallback.setEnv = options.setEnv
-      if (options.sftpOnly) parsedFallback.enableSsh = false
+      if (options.sftpOnly) {
+        parsedFallback.sftpMode = true
+        parsedFallback.enableSsh = true
+      }
       if (options.initFolder) parsedFallback.startDirectoryLocal = options.initFolder
       const merged = mergeCliOptions(parsedFallback)
       if (options.tp) {
@@ -287,7 +293,9 @@ export default (Store) => {
     store.exePath = globs.exePath
     store.isPortable = globs.isPortable
     store.widgetLogPath = globs.widgetLogPath || ''
-    store._config = globs.config
+    // Absence means the old build never configured keyword highlighting.
+    // Preserve an explicit empty list and every existing user configuration.
+    store._config = applyDefaultKeywordRules(globs.config)
     window.et.langs = globs.langs
     store.zoom(store.config.zoom, false, true)
     await initWsCommon()

@@ -8,6 +8,7 @@ import {
   loadImageAddon
 } from '../xterm-loader.js'
 import { CommandTrackerAddon } from '../command-tracker-addon.js'
+import { boldFontWeightForTheme, resolveTerminalFont } from '../terminal-font-options.mjs'
 import { Osc52Addon } from '../osc52-addon.js'
 import { rendererTypes } from '../../../common/constants.js'
 import { isWin } from '../../../common/platform.js'
@@ -43,13 +44,16 @@ export const initMixin = {
       // Old configs or imports can contain a fractional line count.
       scrollback: Number.isFinite(config.scrollback) ? Math.max(0, Math.trunc(config.scrollback)) : undefined,
       rightClickSelectsWord: config.rightClickSelectsWord || false,
-      fontFamily: tab.fontFamily || config.fontFamily,
+      ...resolveTerminalFont(tab, config),
+      // Moba's BoldAsFont=0 keeps the regular glyph while xterm can still
+      // render ANSI bold palette colors as bright colors.
+      fontWeightBold: boldFontWeightForTheme(config.theme),
+      ...(config.theme === 'mobaxterm' && { drawBoldTextInBrightColors: true }),
       theme: tc,
       allowTransparency: true,
       wordSeparator: config.terminalWordSeparator,
       cursorStyle: config.cursorStyle,
       cursorBlink: config.cursorBlink,
-      fontSize: tab.fontSize || config.fontSize,
       screenReaderMode: config.screenReaderMode
     })
 
@@ -89,13 +93,13 @@ export const initMixin = {
     this.searchAddon = new SearchAddon({
       highlightLimit: termSearchHighlightLimit
     })
-    const LigaturesAddon = await loadLigaturesAddon()
-    const ligtureAddon = new LigaturesAddon()
+    const LigaturesAddon = config.theme === 'mobaxterm' ? null : await loadLigaturesAddon()
+    const ligtureAddon = LigaturesAddon ? new LigaturesAddon() : null
     this.searchAddon.onDidChangeResults(this.onSearchResultsChange)
     const Unicode11Addon = await loadUnicode11Addon()
     const unicode11Addon = new Unicode11Addon()
     term.loadAddon(unicode11Addon)
-    term.loadAddon(ligtureAddon)
+    if (ligtureAddon) term.loadAddon(ligtureAddon)
     term.unicode.activeVersion = '11'
     term.loadAddon(this.fitAddon)
     term.loadAddon(this.searchAddon)

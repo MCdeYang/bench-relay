@@ -174,3 +174,73 @@
   padding 4px 0
   flex-wrap wrap
   gap 4px
+
+.file-site-menu, .file-drive-menu
+  min-width 230px
+  max-height 45vh
+  overflow auto
+  button
+    border 0
+    background transparent
+    color var(--text)
+    cursor pointer
+    text-align left
+    padding 7px 9px
+    &:hover, &:focus-visible
+      background var(--main-darker)
+.file-site-heading
+  font-weight 600
+  padding 6px 9px
+  span
+    font-size 11px
+    font-weight normal
+    opacity .65
+.file-site-protocol
+  display inline-block
+  border 1px solid var(--text-dark)
+  border-radius 4px
+  font-size 10px
+  line-height 1.3
+  padding 1px 4px
+  vertical-align middle
+  opacity .8
+.file-site-row
+  display flex
+  .file-site-open
+    flex 1
+.file-site-new, .file-drive-menu button
+  display block
+  width 100%
+.file-site-empty, .file-drive-menu small
+  display block
+  opacity .7
+  padding 7px 9px
+.file-site-selector, .file-sites-sidebar, .file-drive-selector
+  border 0
+  background transparent
+  color var(--text)
+  cursor pointer
+  &:hover, &:focus-visible
+    color var(--primary)
+.file-sites-sidebar
+  font-size 18px
+.file-drive-selector
+  float left
+  margin 7px 6px 0 0
+
+.sftp-title-wrap:has(.file-drive-selector)
+  display flex
+  align-items center
+  gap 6px
+  .sftp-title
+    flex 1
+    min-width 0
+  .file-drive-selector
+    flex 0 0 auto
+    float none
+    min-width 44px
+    white-space nowrap
+    margin 0
+.file-drive-menu button[aria-current='location']
+  color var(--primary)
+  font-weight 600

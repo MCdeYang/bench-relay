@@ -339,15 +339,9 @@ describe('the dangerous-field guard is single sourced', function () {
     }
   })
 
-  test('session-hop strips the shared list from a hop before spreading it', () => {
-    const src = read('src/app/server/session-hop.js')
-      .replace(/\/\*[\s\S]*?\*\//g, '')
-      .replace(/\/\/[^\n]*/g, '')
-    assert.ok(
-      !/\.\.\.\s*hop\b/.test(src),
-      'session-hop.js must not spread a raw hop object'
-    )
-    assert.ok(/dangerous-session-fields/.test(src))
+  test('session-hop rejects hops before starting a process', async () => {
+    const { createHopProxy } = require('../../app/server/session-hop')
+    await assert.rejects(createHopProxy({ connectionHoppings: [{ host: 'example.test', proxyCommand: 'bad' }] }), /unavailable/)
   })
 })
 

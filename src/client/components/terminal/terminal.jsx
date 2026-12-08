@@ -418,6 +418,7 @@ class Term extends Component {
         type='default'
         size='small'
         title={txt}
+        aria-label={txt}
         icon={<AimOutlined />}
       />
     )

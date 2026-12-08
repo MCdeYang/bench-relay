@@ -32,6 +32,10 @@
 #container
   .xterm
     background transparent
+  // Keep the default background watermark above xterm's opaque viewport but
+  // below its text and cursor, including when the Moba theme is selected.
+  .xterm-screen
+    isolation isolate
   .xterm-viewport
     background-color transparent !important
   // xterm's DOM renderer paints the background of selected text cells directly
@@ -245,8 +249,8 @@
 
 .terminal-fontsize-reset
   position absolute
-  left 8px
-  bottom 4px
+  right 28px
+  bottom 8px
 
 .term-wrap-2.terminal-view-paused
   visibility hidden

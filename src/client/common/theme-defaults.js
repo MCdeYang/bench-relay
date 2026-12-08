@@ -103,6 +103,39 @@ const defaultThemeDarkTerminal = () => {
 
 export const defaultThemeId = 'default'
 export const defaultThemeLightId = 'defaultLight'
+export const mobaThemeId = 'mobaxterm'
+
+export function mobaTheme () {
+  return {
+    id: mobaThemeId,
+    name: 'MobaXterm',
+    readonly: true,
+    uiThemeConfig: defaultThemeDark(),
+    themeConfig: {
+      foreground: '#ececec',
+      background: '#1c1c1c',
+      cursor: '#00ff80',
+      cursorAccent: '#1c1c1c',
+      selectionBackground: 'rgba(200, 200, 200, 0.6)',
+      black: '#1e1e1e',
+      brightBlack: '#808080',
+      red: '#ff6060',
+      brightRed: '#ff8080',
+      green: '#0eb16c',
+      brightGreen: '#18ed93',
+      yellow: '#bebe12',
+      brightYellow: '#dedc12',
+      blue: '#1296be',
+      brightBlue: '#1bbae9',
+      magenta: '#ff4dff',
+      brightMagenta: '#ff7dff',
+      cyan: '#54ccef',
+      brightCyan: '#8eddf4',
+      white: '#cccccc',
+      brightWhite: '#cccccc'
+    }
+  }
+}
 
 export function defaultTheme () {
   return {

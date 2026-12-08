@@ -333,7 +333,7 @@ test('routes multiple channels to the owning protocol worker and releases the wh
   const { spawn, attach, release, workers } = fixture(t)
   for (const [type, routes] of [
     ['local', ['terminals']], ['telnet', ['terminals']], ['serial', ['terminals']],
-    ['ssh', ['terminals', 'sftp', 'transfer']], ['ftp', ['sftp', 'transfer']],
+    ['ssh', ['terminals', 'sftp', 'transfer', 'legacy-scp']], ['ftp', ['sftp', 'transfer']],
     ['spice', ['spice', 'spice']], ['rdp', ['rdp']], ['vnc', ['vnc']]
   ]) {
     const pid = type + '-tab'
@@ -343,7 +343,7 @@ test('routes multiple channels to the owning protocol worker and releases the wh
     await setImmediate()
     const worker = workers.at(-1)
     for (const route of routes) {
-      const id = ['sftp', 'transfer'].includes(route) ? 'file-channel' : pid
+      const id = ['sftp', 'transfer', 'legacy-scp'].includes(route) ? 'file-channel' : pid
       attach(owner, { pid, attachToken, requestId: 'open', channel: { route, id } })
     }
     assert.deepEqual(worker.messages.map(({ msg }) => msg.route), routes)

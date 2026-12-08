@@ -252,6 +252,8 @@ export class StartupQueue {
   runInitScript = (localShell) => {
     const { term } = this
     window.store.triggerResize()
+    const tab = term.props.tab
+    if (tab.host && (!tab.type || tab.type === 'ssh' || tab.type === 'remote')) return
     const {
       startDirectory,
       startDirectoryLocal,

@@ -2,7 +2,7 @@ import { formItemLayout } from '../../../common/form-layout.js'
 import { terminalRdpType } from '../../../common/constants.js'
 import { createBaseInitValues, getAuthTypeDefault } from '../common/init-values.js'
 import { isEmpty } from 'lodash-es'
-import { commonFields, connectionHoppingTab } from './common-fields.js'
+import { commonFields } from './common-fields.js'
 
 const e = window.translate
 
@@ -52,8 +52,7 @@ const rdpConfig = {
         commonFields.proxy,
         commonFields.type
       ]
-    },
-    connectionHoppingTab()
+    }
   ]
 }
 

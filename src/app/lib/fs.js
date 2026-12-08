@@ -9,6 +9,7 @@ const execAsync = promisify(exec)
 const execFileAsync = promisify(execFile)
 const { getSizeCount, getSizeCountWin } = require('../common/get-folder-size-and-file-count.js')
 const { readdirStat, normalizeDirPath } = require('../common/readdir-stat')
+const { listWindowsDriveRoots } = require('../common/windows-drive-roots')
 const { generateSshKeyPair } = require('../common/ssh-keygen')
 
 const ROOT_PATH = '/'
@@ -242,28 +243,10 @@ const openFile = (localFilePath) => {
 }
 
 async function listWindowsRootPath () {
-  const drives = await new Promise((resolve, reject) => {
-    const { exec } = require('child_process')
-    const command = 'powershell.exe -Command "Get-PSDrive -PSProvider FileSystem | Select-Object -ExpandProperty Root"'
-
-    exec(command, { encoding: 'utf8' }, (error, stdout, stderr) => {
-      if (error) {
-        reject(error)
-        return
-      }
-      if (stderr) {
-        reject(new Error(stderr))
-        return
-      }
-      const drives = stdout.split('\r\n')
-        .map(line => line.trim())
-        // Accept any valid Windows path that ends with backslash
-        .filter(line => /^[^<>:"/\\|?*]+:\\$/.test(line))
-        .map(drive => drive.slice(0, -1)) // Remove trailing backslash
-      resolve(drives)
-    })
-  })
-  const distros = await listWslDistros()
+  const [drives, distros] = await Promise.all([
+    listWindowsDriveRoots().catch(() => []),
+    listWslDistros()
+  ])
   return [...drives, ...distros]
 }
 

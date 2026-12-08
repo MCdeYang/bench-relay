@@ -1,3 +1,4 @@
+import { validateKeywordRules } from '../../common/keyword-rules.js'
 import enUS from 'antd/es/locale/en_US'
 import { rendererTypes, terminalTypes } from '../../common/constants'
 import {
@@ -17,25 +18,8 @@ export const select = options => ({ ...string, options })
 export const namedOptions = items => items.map(({ id, name }) => ({ value: id, label: name }))
 export const defaultValidationMessages = enUS.Form.defaultValidateMessages
 
-export function validateKeywords (keywords, messages = defaultValidationMessages) {
-  for (const [index, item] of keywords.entries()) {
-    const label = `keywords[${index}]`
-    if (!item || typeof item !== 'object' || Array.isArray(item) ||
-        Object.keys(item).some(k => k !== 'keyword' && k !== 'color')) {
-      throw new Error(`${label} · ${window.translate('examples')}: {"keyword":"error","color":"red"}`)
-    }
-    if (typeof item.keyword !== 'string') {
-      throw validationError(messages.types.string, { label: label + '.keyword', type: 'string' })
-    }
-    if (!keywordColors.includes(item.color)) {
-      throw validationError(messages.enum, { label: label + '.color', enum: keywordColors.join(', ') })
-    }
-    try {
-      RegExp(item.keyword, 'gi')
-    } catch {
-      throw validationError(messages.types.regexp, { label: label + '.keyword', type: 'RegExp' })
-    }
-  }
+export function validateKeywords (keywords) {
+  validateKeywordRules(keywords)
 }
 
 export function pageSettings () {

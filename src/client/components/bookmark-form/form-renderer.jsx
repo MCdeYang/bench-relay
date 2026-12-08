@@ -229,7 +229,8 @@ export default function FormRenderer ({ config, props, onForm }) {
     } else if (action.current === 'connect') {
       handleSubmit('connect', res, false)
     } else if (action.current === 'testConnection') {
-      handleSubmit('test', res, true)
+      if (config.key === 'ssh') handleSubmit('connect', res, false)
+      else handleSubmit('test', res, true)
     } else {
       handleSubmit('submit', res, false)
     }
@@ -346,6 +347,7 @@ export default function FormRenderer ({ config, props, onForm }) {
         onSaveAndCreateNew={saveAndCreateNew}
         onConnect={connect}
         onTestConnection={testConnection}
+        interactiveTestConnection={config.key === 'ssh'}
       />
     </Form>
   )

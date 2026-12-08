@@ -16,7 +16,9 @@ export const getFilePath = (file) => {
   }
   // Try the official Electron 32+ method first if available
   if (window.api && window.api.getPathForFile) {
-    return window.api.getPathForFile(file)
+    const path = window.api.getPathForFile(file)
+    if (!path) throw new Error('无法读取拖入文件的本地路径')
+    return path
   }
   return file.name
 }

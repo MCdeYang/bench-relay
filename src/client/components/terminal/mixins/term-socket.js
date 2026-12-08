@@ -7,7 +7,8 @@ import {
   isWin,
   isMac,
   terminalSerialType,
-  paneMap
+  paneMap,
+  connectionMap
 } from '../../../common/constants.js'
 import getProxy from '../../../common/get-proxy.js'
 import { credentialsFromProvider, connectedToProvider } from '../../../common/credential-provider.jsx'
@@ -180,8 +181,19 @@ export const socketMixin = {
     }
     // a bookmark that asks a password manager for its password, when it has
     // none saved: ssh and telnet both take it from the connection options
-    this.credentials = await credentialsFromProvider(tab)
-    Object.assign(opts, credentialOptions(this.credentials, tab.type))
+    const isOpenSsh = !!tab.host && (!tab.type || tab.type === connectionMap.ssh || tab.type === 'remote')
+    if (isOpenSsh) {
+      if (opts.enableSsh === false) {
+        opts.sftpMode = true
+        opts.enableSsh = true
+      }
+      opts.unsupportedInlineKey = !!(opts.unsupportedInlineKey || opts.privateKey || opts.certificate || opts.agentIdentity)
+      for (const key of ['password', 'passphrase', 'privateKey', 'certificate', 'agentIdentity']) delete opts[key]
+      this.credentials = null
+    } else {
+      this.credentials = await credentialsFromProvider(tab)
+      Object.assign(opts, credentialOptions(this.credentials, tab.type))
+    }
     const isAutoReconnect = !!(tab.autoReConnect && this.props.config.autoReconnectTerminal)
     const desktop = !!window.et.openSessionSocket
     // Port output can follow the open acknowledgement immediately. Have
@@ -213,7 +225,7 @@ export const socketMixin = {
     if (typeof r === 'string' && r.includes('fail')) {
       return this.promote()
     }
-    if (savePassword) {
+    if (savePassword && !isOpenSsh) {
       window.store.editItem(srcId, extra, from)
     }
     if (!r) {
@@ -231,7 +243,7 @@ export const socketMixin = {
     }
     this.supportsLocalCwd = r.supportsLocalCwd === true
     this.port = r.port
-    connectedToProvider(tab, this.credentials)
+    if (!isOpenSsh) connectedToProvider(tab, this.credentials)
     refs.get('sftp-' + id)?.initData(id, r.port, r)
     term.pid = id
     this.pid = id
@@ -312,7 +324,7 @@ export const socketMixin = {
     resizeTerm(this.pid, term.cols, term.rows)
     term.displayRaw = displayRaw
     term.loadAddon(
-      new KeywordHighlighterAddon(keywords, () => this.props.config.disableKeywordHighlight)
+      new KeywordHighlighterAddon(keywords, () => this.props.config.disableKeywordHighlight, () => this.props.config.keywords, () => this.props.config.theme === 'mobaxterm')
     )
   },
 
@@ -429,6 +441,13 @@ export const socketMixin = {
 
   oncloseSocket () {
     if (this.onClose || this.props.tab.enableSsh === false) {
+      return
+    }
+    if (this.props.tab.scpMode) {
+      const success = this.sessionExit?.known && this.sessionExit.code === 0 && !this.sessionExit.signal
+      this.setStatus(success ? statusMap.success : statusMap.error)
+      this.term?.write(success ? '\r\n[SCP 上传完成]\r\n' : '\r\n[SCP 上传失败或已中断，请查看上方信息]\r\n')
+      this.setState({ sessionStopped: true, viewPaused: false, loading: false, reattaching: false })
       return
     }
     this.setStatus(

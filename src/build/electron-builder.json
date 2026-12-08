@@ -14,6 +14,12 @@
   ],
   "artifactName": "${productName}-${version}-${os}-${arch}.${ext}",
   "win": {
+    "extraResources": [
+      {
+        "from": "vendor/openssh-win64",
+        "to": "openssh"
+      }
+    ],
     "target": [
       "tar.gz",
       "appx",

@@ -31,7 +31,7 @@ function requestWorkerStop (child) {
 // Each tab owns a utility process. Some protocols open several simultaneous
 // channels, such as SFTP transfers and SPICE display, cursor, and inputs.
 const sessionRoutes = new Map([
-  ['ssh', ['terminals', 'sftp', 'transfer']],
+  ['ssh', ['terminals', 'sftp', 'transfer', 'legacy-scp']],
   ['telnet', ['terminals']],
   ['local', ['terminals']],
   ['serial', ['terminals']],
@@ -187,7 +187,7 @@ function createDesktopSessionHost (backend, env, { app, utilityProcess, MessageC
       throw new Error('Desktop session unavailable')
     }
     const { route, id, query = {}, protocols = [] } = channel
-    if (route !== 'sftp' && route !== 'transfer' && id !== pid) {
+    if (route !== 'sftp' && route !== 'transfer' && route !== 'legacy-scp' && id !== pid) {
       throw new Error('Invalid session channel id')
     }
     const { port1, port2 } = new MessageChannelMain()

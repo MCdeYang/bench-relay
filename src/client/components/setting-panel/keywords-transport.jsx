@@ -3,6 +3,7 @@ import BookmarkTransport from '../tree-list/bookmark-transport'
 import download from '../../common/download'
 import time from '../../common/time'
 import { keywordPresets, mergeKeywordPreset } from '../../common/keyword-presets'
+import { maxKeywordImportLength, parseKeywordImport, validateKeywordRules } from '../../common/keyword-rules.js'
 
 const e = window.translate
 
@@ -11,13 +12,15 @@ export default class KeywordsTransport extends BookmarkTransport {
 
   beforeUpload = async (file) => {
     const { store } = this.props
-    const txt = file.fileContent !== undefined
-      ? file.fileContent
-      : await window.fs.readFile(file.filePath)
     try {
-      store.setConfig({
-        keywords: JSON.parse(txt)
-      })
+      if (typeof file.size === 'number' && file.size > maxKeywordImportLength) throw new Error('高亮文件不能超过 64 KiB')
+      const txt = file.fileContent !== undefined
+        ? file.fileContent
+        : await window.fs.readFile(file.filePath)
+      const existing = store.config.keywords || []
+      const seen = new Set(existing.map(rule => JSON.stringify(rule)))
+      const added = parseKeywordImport(txt).filter(rule => !seen.has(JSON.stringify(rule)))
+      store.setConfig({ keywords: validateKeywordRules([...existing, ...added]) })
     } catch (e) {
       store.onError(e)
     }
@@ -39,9 +42,12 @@ export default class KeywordsTransport extends BookmarkTransport {
     if (!preset) {
       return
     }
-    store.setConfig({
-      keywords: mergeKeywordPreset(store.config.keywords, preset)
-    })
+    try {
+      store.setConfig({ keywords: validateKeywordRules(mergeKeywordPreset(store.config.keywords, preset)) })
+    } catch (err) {
+      store.onError(err)
+      return
+    }
     this.props.resetKeywordForm()
   }
 

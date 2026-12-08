@@ -17,6 +17,7 @@ import copy from 'json-deep-copy'
 import classnames from 'classnames'
 import {
   paneMap,
+  connectionMap,
   terminalRdpType,
   terminalVncType,
   terminalWebType,
@@ -56,7 +57,8 @@ export default class SessionWrapper extends Component {
     }
     // File-only sessions have no terminal attachment to trigger a later render.
     // Select the pane before passing it to the file manager for the first time.
-    if (props.tab.enableSsh === false) props.tab.pane = paneMap.fileManager
+    if (this.isOpenSsh()) props.tab.pane = props.tab.openFileManager ? paneMap.fileManager : paneMap.terminal
+    else if (props.tab.enableSsh === false) props.tab.pane = paneMap.fileManager
     if (props.tab.sshSftpSplitView === undefined) {
       props.tab.sshSftpSplitView = !!props.config.sshSftpSplitView
     }
@@ -69,16 +71,23 @@ export default class SessionWrapper extends Component {
     return this.domRef.current
   }
 
+  isOpenSsh = () => {
+    const { type, host } = this.props.tab
+    return !!host && (!type || type === connectionMap.ssh || type === 'remote')
+  }
+
   isDisabled = () => {
+    if (this.isOpenSsh()) return !!(this.props.tab.sftpMode || this.props.tab.scpMode)
     const { enableSsh, enableSftp } = this.props.tab
     return enableSsh === false || enableSftp === false
   }
 
   isSshDisabled = () => {
-    return this.props.tab.enableSsh === false
+    return !this.isOpenSsh() && this.props.tab.enableSsh === false
   }
 
   isSftpDisabled = () => {
+    if (this.isOpenSsh()) return !!(this.props.tab.sftpMode || this.props.tab.scpMode)
     return this.props.tab.enableSftp === false
   }
 

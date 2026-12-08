@@ -31,6 +31,7 @@ import { getDropFileList } from '../../common/file-drop-utils'
 import { formatFileTime } from '../../common/time'
 import { filesize } from 'filesize'
 import { createTransferProps } from './transfer-common'
+import { fileSiteProtocol } from '../../common/file-site-protocol'
 import generate from '../../common/uid'
 import sanitizeFilename from '../../common/sanitize-filename'
 import {
@@ -81,6 +82,10 @@ export default class FileSection extends React.Component {
 
   get editor () {
     return refsStatic.get('text-editor')
+  }
+
+  get isScpRemote () {
+    return this.file.type === typeMap.remote && fileSiteProtocol(this.props.tab) === 'scp'
   }
 
   onCopy = (targetFiles, isCut) => {
@@ -176,6 +181,7 @@ export default class FileSection extends React.Component {
         ...file,
         host: this.props.tab?.host,
         tabType: this.props.tab?.type,
+        fileProtocol: fileSiteProtocol(this.props.tab),
         tabId: transferProps.tabId,
         title: transferProps.title
       }
@@ -204,14 +210,18 @@ export default class FileSection extends React.Component {
     if (!target) {
       return
     }
-    const fromFiles = this.getDropFileList(e.dataTransfer)
-    if (!fromFiles) {
+    let fromFiles
+    try { fromFiles = this.getDropFileList(e.dataTransfer) } catch (err) {
+      message.error(err.message)
+      return
+    }
+    if (!fromFiles?.length) {
+      message.error('无法读取拖入的文件路径')
       return
     }
 
-    while (!target.className.includes(fileItemCls)) {
-      target = target.parentNode
-    }
+    target = target.closest?.('.' + fileItemCls)
+    if (!target) return
     const id = target.getAttribute('data-id')
     const type = target.getAttribute('data-type')
     if (!type) {
@@ -238,6 +248,12 @@ export default class FileSection extends React.Component {
 
     let operation = ''
     const targetHost = this.props.tab?.host
+    const targetProtocol = fileSiteProtocol(this.props.tab)
+    if (!fromFileManager && fromType === typeMap.remote &&
+        fromFiles.some(file => file.tabId !== this.props.tab?.id &&
+          (targetProtocol === 'scp' || file.fileProtocol === 'scp'))) {
+      return message.error('传统 SCP 不支持跨站点拖放，请在同一文件页中拖到本地栏。')
+    }
     const isCrossHostRemoteDrop = !fromFileManager &&
       fromType === typeMap.remote &&
       toType === typeMap.remote &&
@@ -281,7 +297,13 @@ export default class FileSection extends React.Component {
     if (fromFileManager) {
       files = await this.filterFiles(fromFiles)
     }
-    this.transferDrop(files, toFile, operation)
+    const tab = this.props.tab || {}
+    const isGraphicalSftp = tab.host && targetProtocol === 'sftp' && (!tab.type || tab.type === 'ssh' || tab.type === 'remote')
+    if (isGraphicalSftp && fromType !== toType && files.some(file => file.isDirectory)) {
+      message.error('图形 SFTP 暂不支持传输目录，请选择文件或使用 SFTP 终端')
+      files = files.filter(file => !file.isDirectory)
+    }
+    if (files.length) this.transferDrop(files, toFile, operation)
   }
 
   filterFiles = async (files) => {
@@ -290,10 +312,10 @@ export default class FileSection extends React.Component {
       const { name, path } = file
       const info = await getLocalFileInfo(
         resolve(path, name)
-      ).catch(console.log)
-      if (info) {
-        res.push(info)
-      }
+      ).catch(err => {
+        message.error(`无法读取文件 ${name}: ${err.message}`)
+      })
+      if (info) res.push(info)
     }
     return res
   }
@@ -330,6 +352,7 @@ export default class FileSection extends React.Component {
   }
 
   doRename = () => {
+    if (this.isScpRemote) return
     this.props.modifier({ onEditFile: true })
     this.setState({ draft: { ...this.file, nameTemp: this.file.name, isEditing: true } })
   }
@@ -405,7 +428,7 @@ export default class FileSection extends React.Component {
       return false
     }
     const selected = this.props.getSelectedFiles()
-    if (selected.length !== 2) {
+    if (selected.length !== 2 || (fileSiteProtocol(this.props.tab) === 'scp' && selected.some(f => f.type === typeMap.remote))) {
       return false
     }
     if (selected.some(f => f.isDirectory || !f.id)) {
@@ -736,6 +759,7 @@ export default class FileSection extends React.Component {
   }
 
   editFile = () => {
+    if (this.isScpRemote) return
     refs.add(this.id, this)
     // editor is lazy loaded, this will mount it on demand
     openTextEditor({
@@ -757,7 +781,7 @@ export default class FileSection extends React.Component {
     if (!edit && isLocal) {
       return this.openFile(this.file)
     }
-    const remoteEdit = !edit && isRemote && size < maxEditFileSize
+    const remoteEdit = !edit && isRemote && !this.isScpRemote && size < maxEditFileSize
     if (
       edit === true || remoteEdit
     ) {
@@ -902,6 +926,7 @@ export default class FileSection extends React.Component {
   }
 
   newItem = (isDirectory) => {
+    if (this.isScpRemote) return
     const { type } = this.file
     const draft = {
       name: '',
@@ -1019,7 +1044,7 @@ export default class FileSection extends React.Component {
       selectedFiles.has(id)
     const delTxt = shouldShowSelectedMenu ? `${e('del')}:${e('selected')}(${len})` : e('del')
     const canPaste = hasFileInClipboardText()
-    const showEdit = !isDirectory && id &&
+    const showEdit = !this.isScpRemote && !isDirectory && id &&
       size < maxEditFileSize
     const res = []
     if (isDirectory && isRealFile) {
@@ -1029,7 +1054,7 @@ export default class FileSection extends React.Component {
         text: e('open')
       })
     }
-    if (shouldShowSelectedMenu && hasHost) {
+    if (shouldShowSelectedMenu && hasHost && !this.props.getSelectedFiles().every(f => f.isDirectory && fileSiteProtocol(tab) === 'scp')) {
       res.push({
         func: 'doTransferSelected',
         icon: iconType,
@@ -1050,7 +1075,7 @@ export default class FileSection extends React.Component {
         text: e('gotoFolderInTerminal')
       })
     }
-    if (!(!isRealFile || !hasHost || shouldShowSelectedMenu)) {
+    if (isRealFile && hasHost && !shouldShowSelectedMenu && !(isDirectory && fileSiteProtocol(tab) === 'scp')) {
       res.push({
         func: 'doTransfer',
         icon: iconType,
@@ -1085,7 +1110,7 @@ export default class FileSection extends React.Component {
         text: e('edit')
       })
     }
-    if (isRealFile) {
+    if (isRealFile && !this.isScpRemote) {
       res.push({
         func: 'del',
         icon: 'CloseCircleOutlined',
@@ -1112,19 +1137,21 @@ export default class FileSection extends React.Component {
       disabled: !canPaste,
       subText: `${ctrlOrCmd}+v`
     })
-    if (isRealFile) {
+    if (isRealFile && !this.isScpRemote) {
       res.push({
         func: 'doRename',
         icon: 'EditOutlined',
         text: e('rename')
       })
+    }
+    if (isRealFile) {
       res.push({
         func: 'onCopyPath',
         icon: 'CopyOutlined',
         text: e('copyFilePath')
       })
     }
-    if (enableSsh !== false || isLocal) {
+    if (!this.isScpRemote && (enableSsh !== false || isLocal)) {
       res.push({
         func: 'newFile',
         icon: 'FileAddOutlined',
@@ -1148,7 +1175,7 @@ export default class FileSection extends React.Component {
       text: e('refresh')
     })
     if (
-      this.showModeEdit(type, isRealFile) &&
+      !this.isScpRemote && this.showModeEdit(type, isRealFile) &&
       !this.props.isFtp
     ) {
       res.push({
@@ -1215,7 +1242,7 @@ export default class FileSection extends React.Component {
     if (isDirectory && id === 'size') {
       value = null
     } else if (!isDirectory && id === 'size') {
-      value = filesize(Number(value) || 0)
+      value = value == null ? '—' : filesize(Number(value) || 0)
     } else if (id === 'owner') {
       const { type } = this.props
       value = this.props[`${type}UidTree`]['' + value] || value

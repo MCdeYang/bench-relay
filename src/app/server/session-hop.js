@@ -7,29 +7,7 @@
  * Used by both VNC and RDP sessions.
  */
 
-const uid = require('../common/uid')
-const DANGEROUS_SESSION_FIELDS = require('../common/dangerous-session-fields')
-const { session } = require('./session-ssh')
 const { getFreePort } = require('../lib/free-port')
-
-/**
- * A hop entry is spread into its sub-session's initOptions and used to be
- * passed through wholesale with `...hop`, which let a crafted
- * `connectionHoppings` entry smuggle `proxyCommand` into the hop session and
- * spawn it. After the pop below, the innermost hop has an empty
- * `connectionHoppings` list and qualifies for direct proxy command setup.
- *
- * Strip the shared dangerous fields here as well as at the parse boundary -
- * this path is also reached from CLI `--opts` and MCP tool calls, which never
- * go through the quick connect parser.
- */
-function withoutDangerousFields (hop) {
-  const out = { ...(hop || {}) }
-  DANGEROUS_SESSION_FIELDS.forEach(key => {
-    delete out[key]
-  })
-  return out
-}
 
 // bind probe, not find-free-port's connect probe: a Windows reserved port
 // looks free to a connect and then refuses to bind (see ../lib/free-port.js)
@@ -60,34 +38,7 @@ async function createHopProxy (initOptions) {
     return { proxyUrl: proxy || null, ssh: null }
   }
 
-  const hop = connectionHoppings.pop()
-  const fp = await getPort()
-
-  const initOpts = {
-    connectionHoppings,
-    ...withoutDangerousFields(hop),
-    hasHopping: true,
-    cols: 80,
-    rows: 24,
-    term: 'xterm-256color',
-    saveTerminalLogToFile: false,
-    id: uid(),
-    enableSsh: true,
-    encode: 'utf-8',
-    envLang: 'en_US.UTF-8',
-    proxy,
-    sshTunnels: [
-      {
-        sshTunnel: 'dynamicForward',
-        sshTunnelLocalHost: '127.0.0.1',
-        sshTunnelLocalPort: fp,
-        id: uid()
-      }
-    ]
-  }
-
-  const ssh = await session(initOpts)
-  return { proxyUrl: `socks5://127.0.0.1:${fp}`, ssh }
+  throw new Error('SSH connection hopping is unavailable with OpenSSH')
 }
 
 module.exports = { createHopProxy, getPort }

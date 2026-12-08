@@ -29,6 +29,8 @@ import { hasFileInClipboardText } from '../../common/clipboard'
 import { credentialsFromProvider } from '../../common/credential-provider.jsx'
 import { credentialOptions } from '../../common/credential-provider-utils.js'
 import Client from '../../common/sftp'
+import { LegacyScpClient } from '../../common/legacy-scp-client'
+import { fileSiteProtocol, selectFileTransport, unsupportedScpTransfer } from '../../common/file-site-protocol'
 import ListTable from './list-table-ui'
 import deepCopy from 'json-deep-copy'
 import isValidPath from '../../common/is-valid-path'
@@ -36,6 +38,8 @@ import normalizeRemotePath from '../../common/normalize-remote-path'
 import { LoadingOutlined, ReloadOutlined } from '@ant-design/icons'
 import * as owner from './owner-list'
 import AddressBar from './address-bar'
+import SitePicker from './site-picker'
+import FileAuthDialog from './file-auth-dialog'
 import KeywordBar from './keyword-bar'
 import getProxy from '../../common/get-proxy'
 import { createTerm } from '../terminal/terminal-apis'
@@ -54,6 +58,7 @@ export default class Sftp extends Component {
       onEditFile: false,
       ...this.defaultState(),
       loadingSftp: false,
+      scpPrompts: [],
       inited: false,
       ready: false
     }
@@ -73,6 +78,9 @@ export default class Sftp extends Component {
   }
 
   componentDidUpdate (prevProps) {
+    if (prevProps.currentBatchTabId === this.props.tab.id && this.props.currentBatchTabId !== this.props.tab.id) {
+      this.sftp?.clearAuthentication?.()
+    }
     if (
       this.props.config.autoRefreshWhenSwitchToSftp &&
       prevProps.pane !== this.props.pane &&
@@ -325,6 +333,9 @@ export default class Sftp extends Component {
   }
 
   delFiles = async (_type, files = this.getSelectedFiles()) => {
+    if (this.isTraditionalScp && (_type === typeMap.remote || files.some(f => f.type === typeMap.remote))) {
+      return notification.warning({ message: '传统 SCP 不支持在文件面板删除远端文件。' })
+    }
     this.onDelete = true
     const confirm = await this.confirmDelete(files)
     this.onDelete = false
@@ -389,6 +400,9 @@ export default class Sftp extends Component {
   }
 
   doCut = (type, e) => {
+    if (this.isTraditionalScp && type === typeMap.remote) {
+      return notification.warning({ message: '传统 SCP 不支持剪切远端文件，请拖动文件进行下载。' })
+    }
     const selectedFiles = this.getSelectedFiles()
     this[type + 'Dom'].onCut(selectedFiles)
   }
@@ -436,7 +450,7 @@ export default class Sftp extends Component {
   initRemoteAll = async () => {
     await Promise.all([
       this.remoteList(),
-      this.remoteListOwner().catch(e => console.debug('remoteListOwner error:', e))
+      this.isTraditionalScp ? Promise.resolve() : this.remoteListOwner().catch(e => console.debug('remoteListOwner error:', e))
     ])
   }
 
@@ -450,7 +464,23 @@ export default class Sftp extends Component {
   }
 
   addTransferList = list => {
-    window.store.addTransferList(list)
+    if (!this.isTraditionalScp) {
+      window.store.addTransferList(list)
+      return
+    }
+    const supported = []
+    const errors = new Set()
+    for (const item of list) {
+      const reason = unsupportedScpTransfer(item)
+      if (reason) errors.add(reason)
+      else supported.push(item)
+    }
+    for (const message of errors) notification.warning({ message })
+    if (supported.length) window.store.addTransferList(supported)
+  }
+
+  get isTraditionalScp () {
+    return fileSiteProtocol(this.props.tab) === 'scp' && !this.props.isFtp
   }
 
   getFileList = (type, files = this.state[type], keyword = this.state[type + 'Keyword']) => this.views[type](
@@ -526,7 +556,67 @@ export default class Sftp extends Component {
     this.requests.remote = null
     this.sftp?.destroy()
     this.sftp = null
+    if (!this.disposed) this.setState({ scpPrompts: [] })
     this.histories.remote = createLocationHistory(undefined, maxSftpHistory)
+  }
+
+  createScpClient = async () => {
+    if (!window.et?.openFileSocket || !this.sessionEndpoint?.attachToken) throw new Error('传统 SCP 仅支持桌面会话')
+    const ws = await window.et.openFileSocket(this.sessionEndpoint, { route: 'legacy-scp', id: generate(), query: {}, protocols: [] })
+    const client = new LegacyScpClient(ws, {
+      prompt: event => this.onFilePrompt(client, event, 'SCP'),
+      confirmUpload: ({ remotePath }) => new Promise(resolve => Modal.confirm({
+        title: '确认上传',
+        content: `上传到 ${remotePath}？目标文件可能被覆盖。`,
+        okText: '上传',
+        cancelText: '取消',
+        onOk: () => resolve(true),
+        onCancel: () => resolve(false)
+      }))
+    })
+    return client
+  }
+
+  onFilePrompt = (client, event, protocol) => {
+    if (this.disposed) return
+    if (event.warning === 'post-quantum') {
+      notification.warning({ message: '此服务器未协商后量子密钥交换，文件操作仍可继续。' })
+      return
+    }
+    this.setState(state => {
+      let prompts = state.scpPrompts.filter(item => !(item.client === client && (event.all || (event.done && item.id === event.operationId))))
+      if (event.prompt && event.operationId) {
+        const item = { client, id: event.operationId, protocol, ...event.prompt }
+        const index = prompts.findIndex(old => old.client === client && old.id === event.operationId)
+        if (index < 0) prompts = [...prompts, item]
+        else prompts = prompts.map((old, i) => i === index ? item : old)
+      }
+      return { scpPrompts: prompts }
+    })
+  }
+
+  renderFilePrompt = () => {
+    const prompt = this.state.scpPrompts[0]
+    if (!prompt || !this.isActive()) return null
+    const { username, host } = this.props.tab
+    const cancel = () => prompt.client.cancel(prompt.id)
+    return (
+      <FileAuthDialog
+        key={prompt.id + prompt.kind}
+        protocol={prompt.protocol}
+        target={prompt.target || (username ? username + '@' + host : host)}
+        prompt={prompt}
+        onCancel={cancel}
+        onSubmit={value => {
+          try {
+            prompt.client.input(prompt.id, value)
+            this.setState(state => ({
+              scpPrompts: state.scpPrompts.filter(item => item !== prompt)
+            }))
+          } catch (error) { window.store.onError(error) }
+        }}
+      />
+    )
   }
 
   connectRemote = async () => {
@@ -536,7 +626,12 @@ export default class Sftp extends Component {
     const { tab, config, sessionOptions } = this.props
     this.setState({ loadingSftp: true })
     const connection = (async () => {
-      const client = await Client(this.terminalId, this.type, this.port, this.sessionEndpoint)
+      const client = await selectFileTransport(
+        tab,
+        this.type,
+        this.createScpClient,
+        () => Client(this.terminalId, this.type, this.port, this.sessionEndpoint, (client, event) => this.onFilePrompt(client, event, 'SFTP'))
+      )
       try {
         if (this.connection !== connection) return
         const connected = await client.connect(deepCopy({
@@ -647,7 +742,7 @@ export default class Sftp extends Component {
       if (this.disposed || this.requests[type] !== request) return
 
       this.showDirectory(type, request.path, files, { navigate: !!(path || home), activate, item }, () => {
-        if (remote && this.type !== 'ftp') this.resolveLinks(files, request.path, client)
+        if (remote && this.type !== 'ftp' && !this.isTraditionalScp) this.resolveLinks(files, request.path, client)
       })
     } catch (error) {
       if (returnList) throw error
@@ -910,13 +1005,21 @@ export default class Sftp extends Component {
 
   renderSftpPanelTitle (type, username, host) {
     if (type === typeMap.remote) {
+      const protocolTip = this.isTraditionalScp
+        ? '传统 SCP：浏览需要远端 POSIX Shell；支持文件上传、下载，不支持目录传输和远端编辑。'
+        : 'SFTP：通过 OpenSSH 验证主机密钥和登录凭证。'
       return (
         <div className='sftp-panel-title pd1t pd1b pd1x alignright elli'>
           <ReloadOutlined
             className='mg1r pointer'
             onClick={this.handleReloadRemoteSftp}
           />
-          {e('remote')}: {username}@{host}
+          <SitePicker currentId={this.props.tab.srcId} /> {e('remote')}: {username}@{host}
+          {this.type !== 'ftp' && (
+            <span className='file-site-protocol mg1l' title={protocolTip}>
+              {fileSiteProtocol(this.props.tab).toUpperCase()}
+            </span>
+          )}
         </div>
       )
     }
@@ -1074,6 +1177,7 @@ export default class Sftp extends Component {
         {
           this.renderSections()
         }
+        {this.renderFilePrompt()}
       </div>
     )
   }

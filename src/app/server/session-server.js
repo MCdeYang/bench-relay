@@ -1,6 +1,7 @@
-const { Sftp } = require('./session-sftp')
 const { instSftpKeys } = require('../common/constants')
 const { Ftp } = require('./session-ftp')
+const { OpenSftp } = require('./openssh-sftp')
+const { OpenSftpTransfer } = require('./openssh-sftp-transfer')
 const {
   sftp,
   transfer,
@@ -9,7 +10,7 @@ const {
   terminals,
   cleanAllSessions
 } = require('./remote-common')
-const { Transfer, transferKeys } = require('./transfer')
+const { transferKeys } = require('./transfer')
 const { Transfer: FtpTransfer } = require('./ftp-transfer')
 const app = process.parentPort ? null : require('express')()
 const log = require('../common/log')
@@ -478,7 +479,7 @@ if (type === 'rdp') {
     // `exit` and fall back to guessing. The pty's own 'exit' is the
     // authoritative end for a local session - node-pty guarantees it, with a
     // destroy timeout, even when the socket never closes.
-    if (term.isLocal) {
+    if (term.isLocal || term.isPty) {
       term.on('exit', onClose)
     } else {
       term.on('close', onClose)
@@ -572,6 +573,32 @@ if (type === 'rdp') {
     })
   }
 
+  // The desktop session owns its site; a channel cannot supply or replace
+  // connection options. This remains unavailable until a saved site opts in.
+  if (process.parentPort) {
+    route('legacy-scp', ws => {
+      const terminal = terminals(electermSessionId)
+      if (!terminal || terminal.initOptions?.fileProtocol !== 'scp') {
+        ws.close(1008, 'Traditional SCP site unavailable')
+        return
+      }
+      const { LegacyScpChannel } = require('./legacy-scp-channel')
+      wsDec(ws)
+      const channel = new LegacyScpChannel(terminal.initOptions, data => ws.s(data))
+      ws.on('close', () => channel.close())
+      ws.on('message', message => {
+        let msg
+        try {
+          try { msg = JSON.parse(message) } catch { throw new Error('Invalid SCP message') }
+          channel.handle(msg)
+        } catch (err) {
+          // Never include the request, input or stack in the error frame.
+          ws.s({ action: 'scp-rejected', requestId: typeof msg?.requestId === 'string' ? msg.requestId : '', error: String(err.message || 'SCP request failed').slice(0, 512) })
+        }
+      })
+    })
+  }
+
   // sftp function
   route('sftp', (ws, id) => {
     wsDec(ws)
@@ -579,13 +606,30 @@ if (type === 'rdp') {
       onDestroySftp(id)
     })
     ws.on('message', (message) => {
-      const msg = JSON.parse(message)
-      const { action } = msg
+      let msg
+      try { msg = JSON.parse(message) } catch { return }
+      const { action } = msg || {}
+      if (action === 'sftp-auth-reply' || action === 'sftp-auth-cancel') {
+        const inst = sftp(id)
+        if (process.parentPort && inst instanceof OpenSftp) {
+          if (action === 'sftp-auth-reply') inst.authReply(msg.promptId, msg.value)
+          else inst.authCancel(msg.promptId)
+        }
+        return
+      }
+      if (id !== msg?.id) return
 
       if (action === 'sftp-new') {
         const { id, terminalId, type } = msg
-        const Cls = type === 'ftp' ? Ftp : Sftp
-        sftp(id, new Cls({
+        if (sftp(id) || (process.parentPort && terminalId !== electermSessionId)) return
+        if (type !== 'ftp') {
+          const authPrompt = process.parentPort
+            ? (promptId, prompt) => ws.s({ action: 'sftp-auth', promptId, prompt })
+            : undefined
+          sftp(id, new OpenSftp({ uid: id, terminalId, type: 'sftp' }, authPrompt))
+          return
+        }
+        sftp(id, new Ftp({
           uid: id,
           terminalId,
           type
@@ -594,7 +638,8 @@ if (type === 'rdp') {
         const { id, args, func, uid } = msg
         const inst = sftp(id)
         if (inst) {
-          if (!instSftpKeys.includes(func) || typeof inst[func] !== 'function') {
+          const openSftpAllowed = ['connect', 'list', 'getHomeDir', 'stat', 'lstat', 'readlink', 'realpath']
+          if (!instSftpKeys.includes(func) || typeof inst[func] !== 'function' || (inst instanceof OpenSftp && !openSftpAllowed.includes(func))) {
             ws.s({
               id: uid,
               error: {
@@ -616,7 +661,7 @@ if (type === 'rdp') {
                 id: uid,
                 error: {
                   message: err.message,
-                  stack: err.stack
+                  stack: inst instanceof OpenSftp ? '' : err.stack
                 }
               })
             })
@@ -645,6 +690,14 @@ if (type === 'rdp') {
       if (action === 'transfer-new') {
         const { sftpId, id, isFtp } = msg
         const session = sftp(sftpId)
+        if (session instanceof OpenSftp && !isFtp && session.sftp) {
+          transfer(id, sftpId, new OpenSftpTransfer({ ...msg, sftp: session.sftp, ws }))
+          return
+        }
+        if (!isFtp || !(session instanceof Ftp)) {
+          ws.s({ id: `transfer:err:${id}`, error: { message: 'Graphical SFTP transfers are unavailable with OpenSSH', stack: '' } })
+          return
+        }
         const encode = session.initOptions?.encode || 'utf8'
         const opts = Object.assign({}, msg, {
           sftp: session.sftp,
@@ -654,8 +707,7 @@ if (type === 'rdp') {
           ws,
           encode
         })
-        const Cls = isFtp ? FtpTransfer : Transfer
-        transfer(id, sftpId, new Cls(opts))
+        transfer(id, sftpId, new FtpTransfer(opts))
       } else if (action === 'transfer-func') {
         const { id, func, args, sftpId } = msg
         if (func === 'destroy') {

@@ -1,0 +1,47 @@
+.file-auth-dialog
+  .custom-modal-container
+    align-items center
+  .custom-modal-content
+    margin-top 0
+  form
+    display flex
+    flex-direction column
+    gap 12px
+    padding-top 14px
+  p
+    margin 0
+  .ant-input
+    background var(--main-darker)
+    color var(--text)
+    border-color var(--text-dark)
+  .ant-input::placeholder
+    color var(--text-dark)
+  .ant-btn-default
+    background var(--main)
+    color var(--text)
+    border-color var(--text-dark)
+  .ant-btn-primary
+    background var(--primary)
+    color var(--primary-contrast)
+  .ant-btn-primary:disabled
+    opacity .5
+  .ant-alert
+    background var(--main-darker)
+    color var(--text)
+  .ant-alert .ant-alert-message
+    color var(--text)
+.file-auth-target, .file-auth-fingerprint
+  overflow-wrap anywhere
+  font-family monospace
+.file-auth-fingerprint
+  padding 10px
+  border 1px solid var(--text-dark)
+  border-radius 4px
+.file-auth-hint
+  opacity .75
+  font-size 12px
+.file-auth-label
+  display grid
+  gap 6px
+.file-auth-actions
+  justify-content flex-end

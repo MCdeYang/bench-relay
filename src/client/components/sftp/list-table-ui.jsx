@@ -14,6 +14,8 @@ import IconHolder from '../sys-menu/icon-holder'
 import { filesRef } from '../common/ref'
 import findParent from '../../common/find-parent'
 import { removeClass } from '../../common/class'
+import { getDropFileList } from '../../common/file-drop-utils'
+import message from '../common/message'
 
 const e = window.translate
 const fileItemCls = 'sftp-item'
@@ -71,6 +73,15 @@ export default class FileListTable extends Component {
     }
     target = findParent(target, '.' + fileItemCls)
     if (!target) {
+      // Dropping on blank space means the current folder, including empty dirs.
+      const empty = this.containerRef.current?.querySelector('.virtual-file-' + this.props.type + ' .' + fileItemCls)
+      const ref = empty && filesRef.get('file-' + empty.getAttribute('data-id'))
+      try {
+        const files = getDropFileList(e.dataTransfer)
+        if (ref && files.length) {
+          Promise.resolve(ref.onDropFile(files, { type: this.props.type, name: '', path: this.props.path, isDirectory: false }, !!e.dataTransfer.files?.length)).catch(err => message.error(err.message))
+        } else if (!files.length) message.error('无法读取拖入的文件路径')
+      } catch (err) { message.error(err.message) }
       return
     }
     const id = target.getAttribute('data-id')

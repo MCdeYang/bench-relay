@@ -20,14 +20,12 @@ import classnames from 'classnames'
 import {
   paneMap,
   connectionMap,
-  statusMap,
   terminalSerialType
 } from '../../common/constants'
 import SessionMenuSettings from './session-menu-settings'
 import { SplitViewIcon } from '../icons/split-view'
 import { HeartbeatIcon } from '../icons/heartbeat'
 import { rightClickBehaviors } from '../../common/right-click-behavior'
-import SshTunnelControl from './ssh-tunnel-control'
 import SerialControl from './serial-control'
 import './session-control.styl'
 
@@ -75,7 +73,7 @@ export default auto(function SessionControl (props) {
     return null
   }
 
-  const isSsh = !isTelnet && !!tab.authType
+  const isSsh = !isTelnet && (!!tab.authType || (!!tab.host && (!tab.type || tab.type === connectionMap.ssh || tab.type === 'remote')))
   const isLocal = !isSsh && (tab.type === connectionMap.local || !tab.type)
   const showSshFeatures = isSsh || isLocal
 
@@ -97,7 +95,7 @@ export default auto(function SessionControl (props) {
       isSsh ? paneMap.ssh : paneMap.terminal
     ]
     if (isSsh || isLocal) {
-      controls.push(isSsh ? paneMap.sftp : paneMap.fileManager)
+      controls.push(paneMap.fileManager)
     }
     return (
       <div className='term-sftp-tabs fleft'>
@@ -238,15 +236,6 @@ export default auto(function SessionControl (props) {
     )
   }
 
-  function renderSshTunnelControl () {
-    const isSshTab = tab.host && (!tab.type || tab.type === connectionMap.ssh)
-    if (!isSshTab || isSshDisabled || tab.status !== statusMap.success) return null
-    return <SshTunnelControl key={tab.id} tabId={tab.id} results={tab.sshTunnelResults} compact={isMobile} />
-  }
-
-  // control lines, received data view and raw send, see serial-control.jsx.
-  // mobile has one icon that opens a panel: the toolbar is too narrow for
-  // the row of controls
   function renderSerialControl () {
     if (tab.type !== terminalSerialType) {
       return null
@@ -353,7 +342,6 @@ export default auto(function SessionControl (props) {
         {renderBroadcastIcon()}
         {renderExitGracefullyIcon()}
         {renderSerialControl()}
-        {renderSshTunnelControl()}
         {renderTermControls(true)}
       </div>
     )
@@ -408,6 +396,7 @@ export default auto(function SessionControl (props) {
   return (
     <div className='terminal-control fix'>
       {renderPaneControl()}
+      <span className='benchrelay-build-id' title='BenchRelay build 2026.12.08-FileAuth'>BenchRelay 2026.12.08-FileAuth</span>
       {renderSftpPathFollowControl()}
       {renderSplitToggle()}
       {renderKeepaliveIcon()}
@@ -415,7 +404,6 @@ export default auto(function SessionControl (props) {
       {renderMoreMenu()}
       {renderExitGracefullyIcon()}
       {renderSerialControl()}
-      {renderSshTunnelControl()}
       {renderTermControls()}
     </div>
   )

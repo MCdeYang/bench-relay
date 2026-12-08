@@ -16,6 +16,7 @@ import SideIcon from './side-icon'
 import SidePanel from './side-panel'
 import LeftSidebarIcons from './left-sidebar-icons'
 import TransferList from './transfer-list'
+import SitePicker from '../sftp/site-picker'
 import hasActiveInput from '../../common/has-active-input'
 import './sidebar.styl'
 
@@ -169,6 +170,7 @@ export default function Sidebar (props) {
           isSyncingSetting={isSyncingSetting}
           widgetInstancesLength={widgetInstancesLength}
         />
+        <SideIcon title='文件站点'><SitePicker compact /></SideIcon>
         <TransferList {...transferProps} />
         <SideIcon
           title={e('about')}

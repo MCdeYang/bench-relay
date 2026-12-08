@@ -136,3 +136,5 @@ ftp-root
 .cursor
 .lintcache
 .npmcache
+
+/vendor/openssh-win64/

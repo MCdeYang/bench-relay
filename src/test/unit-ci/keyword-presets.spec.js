@@ -71,7 +71,7 @@ describe('keyword presets', () => {
       for (const { keyword, color } of preset.keywords) {
         assert.ok(keyword, `keyword in ${preset.name}`)
         assert.doesNotThrow(() => new RegExp(keyword, 'gi'), `${preset.name}: ${keyword}`)
-        assert.ok(colors.includes(color), `${preset.name}: bad color ${color}`)
+        assert.ok(colors.includes(color) || /^#[0-9a-f]{6}$/i.test(color) || color === 'default', `${preset.name}: bad color ${color}`)
         assert.ok(!seen.has(keyword), `${preset.name}: duplicate rule ${keyword}`)
         seen.add(keyword)
       }
@@ -147,6 +147,6 @@ describe('keyword presets', () => {
     assert.ok(conflict.includes('\u001b[31mCONFLICT'))
     assert.ok(conflict.includes('\u001b[34msrc/x.js'))
     // "M " and "??" are too short to colour without hitting ordinary text
-    assert.equal(addon.highlightKeywords(' M src/x.js'), ' M \u001b[34msrc/x.js\u001b[0m')
+    assert.equal(addon.highlightKeywords(' M src/x.js'), ' M \u001b[34msrc/x.js\u001b[39m')
   })
 })

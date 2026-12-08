@@ -1,3 +1,6 @@
+import { mobaStandardRules, previousMobaStandardRules, sameKeywordRule } from './moba-standard-rules.js'
+import { mobaShellRules, mobaOptionalPresets } from './moba-optional-rules.js'
+
 /**
  * Built-in keyword highlight presets, offered next to keyword import/export.
  * Applying a preset adds its rules after the user's existing ones (skipping
@@ -33,6 +36,13 @@ const srcFile = '\\b[\\w./~-]+\\.(' + srcExt + ')\\b'
 const srcLoc = '\\b[\\w./~-]+\\.(' + srcExt + ')\\b(:\\d+){1,2}'
 
 export const keywordPresets = [
+  {
+    name: 'Standard keywords（试用）',
+    description: '结合实测与样本规则的试用预设；样本未证实为当前启用的完整规则。',
+    keywords: mobaStandardRules
+  },
+  { name: 'Standard + Shell（试用）', description: '标准状态配合 Shell 及常见网络输出的可选示例规则。', keywords: [...mobaShellRules, ...mobaStandardRules] },
+  ...mobaOptionalPresets,
   {
     name: 'Networking',
     description: 'Switch and router CLI output (Cisco, Juniper, Arista, HPE Aruba and Comware, Huawei, Ubiquiti EdgeOS, MikroTik, Hirschmann, Moxa and similar): link state, errors, syslog severity, IPs, MACs, interfaces',
@@ -184,10 +194,9 @@ export const keywordPresets = [
       { keyword: '\\b(pods?|deploy(ment)?s?|svc|services?|ingress(es)?|configmaps?|secrets?|statefulsets?|daemonsets?|replicasets?|jobs?|cronjobs?|namespaces?|nodes?|pv|pvc|endpoints?|hpa|events?)/[a-z0-9][a-z0-9.-]*\\b', color: 'blue' },
       // generated pod / container names: nginx-7d9f8c6b5-x2k4p
       { keyword: '\\b[a-z0-9][a-z0-9-]*-[0-9a-f]{5,10}-[a-z0-9]{4,6}\\b', color: 'magenta' },
-      // AGE column: 12m, 45s, 3d4h
-      { keyword: '\\b\\d+[dhms](\\d+[dhms])*\\b', color: 'cyan' },
-      // restart counts: "3 (4m ago)"
+      // A complete restart count takes priority over the embedded AGE.
       { keyword: '\\b\\d+ \\(\\d+[dhms]+ ago\\)', color: 'magenta' },
+      { keyword: '\\b\\d+[dhms](\\d+[dhms])*\\b', color: 'cyan' },
       // well-known image names, with or without a tag. The trailing lookahead
       // keeps the "nginx" in a pod name like nginx-7d9f8c6b5-x2k4p intact
       { keyword: '\\b(nginx|redis|postgres|mysql|mariadb|mongo|alpine|ubuntu|debian|busybox|python|golang|openjdk|eclipse-temurin|rabbitmq|kafka|elasticsearch|traefik|haproxy|caddy|vault|consul|etcd|prometheus|grafana|jenkins|gitlab-runner|fluentd|fluent-bit|metrics-server|kube-[a-z-]+)(:[a-zA-Z0-9._-]+)?(?![\\w-])', color: 'magenta' },
@@ -271,7 +280,26 @@ export const keywordPresets = [
 // Append a preset's rules to existing keywords, skipping duplicates and the
 // empty placeholder row the settings form starts with.
 export function mergeKeywordPreset (existing = [], preset) {
-  const kept = existing.filter(k => k && k.keyword)
+  const isMobaPreset = preset.name === 'Standard keywords（试用）'
+  const isExtendedMoba = preset.name === 'Standard + Shell（试用）'
+  const literalDefaults = preset.keywords.filter(rule => rule.mode === 'literal')
+  const kept = existing.filter(rule => {
+    if (!rule || !rule.keyword) return false
+    // Reapplying the Moba preset refreshes only rules known to be unmodified
+    // defaults. Unrelated and edited rules remain first and keep priority.
+    if ((isMobaPreset || isExtendedMoba) && rule.mobaStandard &&
+        [...mobaStandardRules, ...previousMobaStandardRules].some(candidate => sameKeywordRule(rule, candidate))) return false
+    if (!isMobaPreset || rule.mobaStandard === false) return true
+    const original = literalDefaults.find(candidate => candidate.keyword === rule.keyword)
+    const keys = ['keyword', 'color', 'mode', 'wholeWord', 'caseSensitive', 'enabled', 'mobaStandard']
+    const unchanged = original && Object.keys(rule).every(key => keys.includes(key)) &&
+      rule.color === original.color && rule.mode === 'literal' && rule.wholeWord === true &&
+      (rule.caseSensitive === undefined || rule.caseSensitive === false) &&
+      (rule.enabled === undefined || rule.enabled === true)
+    // Explicitly applying the preset upgrades unchanged old defaults; every
+    // changed or unrelated user rule remains in its original order.
+    return !unchanged
+  })
   const seen = new Set(kept.map(k => k.keyword))
   const added = preset.keywords.filter(k => !seen.has(k.keyword))
   return [...kept, ...added.map(k => ({ ...k }))]

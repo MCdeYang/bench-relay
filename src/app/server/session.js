@@ -8,7 +8,7 @@
  * @returns {Object} The loaded module
  */
 function loadModule (type) {
-  return require(`./session-${type}`)
+  return require(`./session-${type === 'ssh' ? 'openssh' : type}`)
 }
 
 // Historical bookmarks also identify SSH sessions as "remote" or omit the type.

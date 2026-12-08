@@ -1,3 +1,4 @@
+import { boldFontWeightForTheme } from '../terminal-font-options.mjs'
 import message from '../../common/message'
 import { logTerminalRender } from '../terminal-render-diagnostics.mjs'
 import deepCopy from 'json-deep-copy'
@@ -247,6 +248,7 @@ export const themeMixin = {
   },
 
   getVisibleTerminalBackground () {
+    if (this.props.config.theme === 'mobaxterm') return this.props.themeConfig.background
     const uiThemeConfig = window.store?.getUiThemeConfig?.() || {}
     // The store value (uiThemeConfig.main) is always immediately up-to-date
     // when the theme changes, because it reads directly from store.config.theme.
@@ -287,6 +289,7 @@ export const themeMixin = {
     themeConfig = this.props.themeConfig,
     rendererType = resolveRendererThemeType(!!this.webglAddon, rendererTypes)
   ) {
+    if (this.props.config.theme === 'mobaxterm') return deepCopy(themeConfig)
     return createRendererThemeConfig(
       deepCopy(themeConfig),
       rendererType,
@@ -318,9 +321,11 @@ export const themeMixin = {
     if (!term || this.onClose) {
       return
     }
+    term.options.fontWeightBold = boldFontWeightForTheme(this.props.config.theme)
     term.options.theme = this.getRendererThemeConfig(this.props.themeConfig, rendererType)
     this.fixSelectionColors(term)
     if (this.pausedTerm) {
+      this.pausedTerm.options.fontWeightBold = boldFontWeightForTheme(this.props.config.theme)
       this.pausedTerm.options.theme = this.getRendererThemeConfig(this.props.themeConfig, rendererTypes.dom)
       this.fixSelectionColors(this.pausedTerm)
     }

@@ -1,8 +1,8 @@
 # BenchRelay · Agent 串口协作工作台
 
-BenchRelay 是面向 Windows 上 OpenWrt / 嵌入式开发的协作终端，基于 electerm。用 electerm 保留工程师熟悉的 SSH、SFTP、Telnet 和串口终端，再让 Codex、Antigravity 等支持 MCP 的外部 Agent 读取同一设备的启动日志。**人和 Agent 可以同时读；Agent 默认不能写。**
+BenchRelay 是面向 Windows 上 OpenWrt / 嵌入式开发的协作终端，基于 electerm。基于 electerm 保留工程师熟悉的终端界面，SSH 使用系统 OpenSSH，保留 Telnet 和串口终端，再让 Codex、Antigravity 等支持 MCP 的外部 Agent 读取同一设备的启动日志。**人和 Agent 可以同时读；Agent 默认不能写。**
 
-> 当前状态：设计阶段。本 fork 目前保留上游功能，以下串口共享、人工授权和协议扩展均未实现，也未发布安装包。
+> 当前状态：OpenSSH 终端及 SCP / SFTP 双栏文件管理已进入 Windows 本地验收。独立串口采集仍是原型，MCP 和 Agent 人工授权写入未集成。此分支不发布安装包。
 
 [上游项目](https://github.com/electerm/electerm) · [上游 README](README.md) · [MIT 许可证](LICENSE)
 
@@ -12,7 +12,7 @@ BenchRelay 是面向 Windows 上 OpenWrt / 嵌入式开发的协作终端，基�
 
 ## 设计
 
-1. **串口服务独占物理 COM。** 第一版计划用 Python + pySerial 做独立进程，把同一份接收数据分发给终端、环形缓冲区和本地日志文件。MCP 提供读近期日志、按位置续读和等待关键字等接口，并明确报告缓冲区丢失的数据。
+1. **串口服务独占物理 COM。** 第一版计划用 Node.js 和现有 serialport 依赖做独立进程，把同一份接收数据分发给终端、环形缓冲区和本地日志文件。MCP 提供读近期日志、按位置续读和等待关键字等接口，并明确报告缓冲区丢失的数据。
 2. **electerm 是工程师的终端。** 原型可用一对虚拟 COM 连接 electerm 和串口服务，之后再考虑原生 UI 集成。虚拟端不直接访问物理串口，控制线状态也不默认向设备转发。
 3. **人工批准才允许写。** 本地界面显示目标板、会话和将要发送的内容。第一版只支持“批准这一次”：授权绑定指定会话和待发内容、用完即失效。拒绝、超时、串口重连或人工接管时不发送待发内容。DTR/RTS、BREAK 和复位不是普通串口写入，不纳入首版 Agent 权限。
 4. **接入默认限制在本机。** 不向局域网暴露控制接口，不把外部 Agent 的授权交给日志里的文字或模型自行判断。公开提交不包含真实设备日志、凭据或内网配置。
@@ -21,9 +21,9 @@ BenchRelay 是面向 Windows 上 OpenWrt / 嵌入式开发的协作终端，基�
 
 | 协议 | 计划 |
 | --- | --- |
-| SSH / SFTP / Telnet | 沿用 electerm 原有功能；Telnet 用于需要兼容的隔离实验环境 |
+| SSH / SFTP / Telnet | SSH 和图形 SFTP 使用 OpenSSH，支持主机确认和密码验证；Telnet 保留 |
 | UART / USB 串口 | 先验证独占采集、共享日志、虚拟 COM 和人工批准，不改变上游正常串口使用方式 |
-| SCP | 计划复用 Windows OpenSSH；现代 SFTP 模式与旧设备所需的传统 SCP 模式分别验证 |
+| SCP | 与 SFTP 共用双栏界面，站点可选传统 SCP；文件传输使用 OpenSSH scp -O |
 | TFTP | 计划分别验证客户端和实验网服务端；服务端仅开放指定网卡和目录，不默认对外开放 |
 
 ## MVP 验收
@@ -35,3 +35,20 @@ BenchRelay 是面向 Windows 上 OpenWrt / 嵌入式开发的协作终端，基�
 - [ ] 使用虚拟 COM 查看日志时，物理端仍只有串口服务这一个占用者。
 
 本项目源自 [electerm/electerm](https://github.com/electerm/electerm)，保留上游版权及 [MIT 许可证](LICENSE)。
+## OpenSSH 终端
+
+SSH 连接使用 OpenSSH（Windows 安装包优先使用自带的 `ssh.exe` 和 `sftp.exe`；未打包时可使用 Windows OpenSSH 的已知安装目录）。首次连接的主机密钥确认和密码、密钥口令均在终端中交互完成。旧书签中的保存密码不会用于登录，旧自动启动脚本和远端起始目录不会自动发送。内置跳板、隧道、代理和 X11 尚未迁移，已配置的旧跳板、隧道或代理会返回错误；可使用用户自身的 OpenSSH 配置。旧 SSH 密钥管理、SSH 服务组件仍依赖上游库，因此暂时保留该依赖。
+
+Windows 预览包内置 Microsoft Win32-OpenSSH 10.4.0.0p1-Preview 客户端及其许可证，来源是 PowerShell/Win32-OpenSSH 官方发布的 OpenSSH-Win64.zip（SHA-256：b67ff8becd203502190ec42ac7787c24c2cd3325ed7700485fe7a1c83d2a7957）。打包时将客户端文件放入 `vendor/openssh-win64`，通过 Windows `extraResources` 复制到安装目录的 `resources/openssh`；升级时须同时更新校验、客户端组件及许可证。
+
+图形 SFTP 可在界面中确认主机指纹和输入密码，也支持免交互密钥或 SSH Agent。SCP 使用同样的认证弹窗，密码只在当前站点会话内存中复用。传统 SCP 通过 SSH 读取目录，用 scp -O 传输文件。Windows 本地侧支持切换盘符、映射网络盘和手动输入 UNC 路径。真实开发板和网络盘仍需验收。
+
+新配置提供 MobaXterm 调色板预设，保留原主题；字体使用本机 MobaFont，缺失时回退到 Consolas 或系统等宽字体，不分发 MobaFont。MobaXterm 的 FontHeight2=10 的单位尚未核实，13 像素只是可调整的近似值；字体渲染尚未比对。
+
+终端设置的关键词高亮提供“Standard keywords（试用）”预设：只包含已从实测输出观察到的关键词，颜色使用截图采样 RGB；完整词表和匹配边界尚未核实。应用预设或导入规则会保留已有规则，按列表顺序优先匹配，可调整规则顺序、颜色、大小写及完整单词匹配。JSON 导入最多 64 KiB、100 条规则，每条关键词最多 256 字符；为限制不可信正则的运行风险，导入的正则只支持无重复、分组和或运算的子集。原有本地正则规则保留。跨终端写入片段的单词不会被拼接匹配；拆分的控制序列保持原样。
+
+标准预设遇到已知 ANSI 粗体、下划线、背景等显式样式时保留原样，也不匹配连字符或下划线相连的标识符。已使用旧版预设的用户可再次选择该预设更新未修改的原有规则；自定义规则不会被覆盖。终端输出以片段到达时，片段边界上的词及边界无法保证精确匹配。
+
+标准预设还依据用户提供的 `OK_WARNING_ERROR` 样本语义补充短语、状态词、上下文布尔值、URL 和 IPv4；该样本未证实为 Moba 当前启用的定义，因此预设仍为兼容试用版。`refused` 同时出现在样本的红、黄规则中，本实现按红色优先。样本中的旧字节标记未复制；另一套 Shell/Cisco 规则未混入标准预设。再次应用预设时，未修改的旧版标准规则会升级，用户修改过的规则保留原优先级。
+
+已保存的字号、书签字号和单个终端的手动缩放继续生效。默认终端水印使用 BenchRelay 字标，用户自定义背景保持优先。

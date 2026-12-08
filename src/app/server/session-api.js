@@ -11,6 +11,7 @@ async function runCmd (body) {
   const { pid, cmd } = body
   const term = terminals(pid)
   let txt = ''
+  if (term && typeof term.runCmd !== 'function') throw new Error('Remote command API unavailable with OpenSSH')
   if (term) {
     txt = await term.runCmd(cmd)
   }

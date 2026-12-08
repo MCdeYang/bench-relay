@@ -14,6 +14,7 @@ export default function SubmitButtons ({
   onSaveAndCreateNew,
   onConnect,
   onTestConnection,
+  interactiveTestConnection,
   onSaveAndConnect
 }) {
   return (
@@ -34,7 +35,7 @@ export default function SubmitButtons ({
           {e('connect')}
         </Button>
         <Button type='dashed' onClick={onTestConnection} className='mg1r mg1b'>
-          {e('testConnection')}
+          {interactiveTestConnection ? '连接测试（终端交互）' : e('testConnection')}
         </Button>
       </p>
     </FormItem>

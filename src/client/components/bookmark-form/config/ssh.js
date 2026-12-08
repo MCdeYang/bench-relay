@@ -3,7 +3,7 @@ import { formItemLayout } from '../../../common/form-layout.js'
 import { connectionMap, authTypeMap, defaultEnvLang } from '../../../common/constants.js'
 import defaultSetting from '../../../common/default-setting.js'
 import { createBaseInitValues, getTerminalDefaults, getSshDefaults, getTerminalBackgroundDefaults, getAuthTypeDefault } from '../common/init-values.js'
-import { sshAuthFields, sshSettings, quickCommandsTab, triggersTab, watchersTab, sshTunnelTab, connectionHoppingTab } from './common-fields.js'
+import { commonFields } from './common-fields.js'
 
 const e = window.translate
 
@@ -17,7 +17,8 @@ const sshConfig = {
       authType: authTypeMap.password,
       id: '',
       envLang: defaultEnvLang,
-      enableSftp: true,
+      enableSftp: false,
+      fileProtocol: 'sftp',
       sshTunnels: [],
       connectionHoppings: [],
       watchers: [],
@@ -40,18 +41,14 @@ const sshConfig = {
     {
       key: 'auth',
       label: e('auth'),
-      fields: sshAuthFields
-    },
-    {
-      key: 'settings',
-      label: e('advanced'),
-      fields: sshSettings
-    },
-    quickCommandsTab(),
-    triggersTab(),
-    watchersTab(),
-    sshTunnelTab(),
-    connectionHoppingTab()
+      fields: [
+        { type: 'info', name: 'openssh-info', props: { message: '系统 OpenSSH', description: 'SSH 使用 OpenSSH；传统 SCP 通过交互提示验证主机和登录，密码不会保存。' } },
+        commonFields.category, commonFields.colorTitle, commonFields.host, commonFields.username, commonFields.port,
+        { type: 'input', name: 'privateKeyPath', label: '私钥文件路径' },
+        { type: 'select', name: 'fileProtocol', label: '文件协议', options: [{ value: 'sftp', label: 'SFTP' }, { value: 'scp', label: '传统 SCP（需要远端 shell）' }] },
+        commonFields.description, commonFields.type
+      ]
+    }
   ]
 }
 export default sshConfig

@@ -5,7 +5,10 @@ module.exports = (app) => {
   return new Promise((resolve) => {
     const assetsPath = path.resolve(__dirname, '../assets')
     const conf = {
-      maxAge: 1000 * 60 * 60 * 24 * 365
+      // Entry and CSS filenames contain only the upstream version, which may
+      // stay unchanged across preview builds. Always revalidate local assets.
+      maxAge: 0,
+      setHeaders (res) { res.setHeader('Cache-Control', 'no-cache') }
     }
 
     // Handle _temp_*.css files - return empty CSS to prevent MIME type errors

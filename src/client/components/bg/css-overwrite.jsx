@@ -4,12 +4,13 @@
 import { useEffect, useRef } from 'react'
 import { noTerminalBgValue, textTerminalBgValue } from '../../common/constants'
 import { generateMosaicBackground } from './shapes'
+import watermarkUrl from '../../assets/benchrelay-watermark.svg'
 
 const themeDomId = 'css-overwrite-terminal-backgrounds'
 
-// natural (intrinsic) width of images/electerm-watermark.png, used to keep the
+// Natural width of the BenchRelay watermark, used to keep the
 // default terminal background at its original size on wide terminals
-const watermarkWidth = 766
+const watermarkWidth = 700
 
 // Which background the app is painting, as one attribute on <html>. A widget
 // that replaces the built-in watermark has to switch itself off the moment the
@@ -122,11 +123,11 @@ async function createStyleForTab (tab, props) {
       `background-image: ${st}`,
       'background-position: center',
       // createGlobalStyle's built-in default bg rule carries an auto-fit
-      // `background-size` (so the 766px wide watermark is not cropped on
+      // `background-size` (so the 700px wide watermark is not cropped on
       // narrow panes), and for the active tab it targets this very same
       // ::before. `background-size` is not reset by a rule that only sets
       // `background-image`, so it would leak onto the user's image and scale
-      // it down to at most 766px, centred — a big image that used to fill the
+      // it down to at most 700px, centred — a big image that used to fill the
       // pane would no longer cover it. Stating the initial value keeps user
       // images at their natural size, which is what they rendered at before
       // the auto-fit was introduced.
@@ -149,14 +150,14 @@ async function createStyleForTab (tab, props) {
 async function createGlobalStyle (props) {
   const st = await createBackgroundStyle(props.terminalBackgroundImagePath)
   if (!st) {
-    // Default terminal bg = the electerm watermark (766 x 266 natural size).
+    // Default terminal background is the BenchRelay watermark.
     // Without an explicit size the image is just centered at 1:1, so on narrow
     // panes (mobile / thin split columns) it gets cropped on both sides.
-    // `min(100%, 766px) auto` keeps the aspect ratio and scales it down to fit
+    // `min(100%, 700px) auto` keeps the aspect ratio and scales it down to fit
     // the pane width, while leaving the desktop rendering (= natural size)
     // untouched.
     return '#container .session-batch-active .xterm-screen::before {' +
-    'background-image: url("./images/electerm-watermark.png");' +
+    `background-image: url("${watermarkUrl}");` +
     `background-size: min(100%, ${watermarkWidth}px) auto;` +
     '}'
   }
@@ -207,7 +208,9 @@ async function writeCss (props, styleTag) {
       .map(tab => createStyleForTab(tab, props))
   )
   const globalStyle = await createGlobalStyle(props)
+  const emptyViewBrand = `.no-sessions.electerm-logo-bg { background-image: url("${watermarkUrl}"); background-size: min(100%, ${watermarkWidth}px) auto; }`
   const allStyles = [
+    emptyViewBrand,
     globalStyle,
     ...tabStyles
   ].filter(Boolean).join('\n')

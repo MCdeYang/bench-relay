@@ -9,8 +9,8 @@ const { localShellEnv } = require('./session-local')
 class InteractiveLegacyScpBrowser {
   constructor (site, { spawnPty, timeoutMs = 120000 } = {}) {
     buildSshArgs({ ...site, sftpMode: false, enableSsh: true })
-    const { host, port, username, privateKeyPath, identityFiles, identitiesOnly, useSshAgent } = site
-    this.site = Object.freeze({ host, port, username, privateKeyPath, identityFiles: identityFiles && Object.freeze([...identityFiles]), identitiesOnly, useSshAgent })
+    const { host, port, username, privateKeyPath, identityFiles, identitiesOnly, useSshAgent, allowLegacyRsaHostKey } = site
+    this.site = Object.freeze({ host, port, username, privateKeyPath, identityFiles: identityFiles && Object.freeze([...identityFiles]), identitiesOnly, useSshAgent, allowLegacyRsaHostKey: allowLegacyRsaHostKey === true })
     this.spawnPty = spawnPty || ((program, args, opts) => require('node-pty').spawn(program, args, opts))
     this.timeoutMs = timeoutMs
     this.active = new Set()

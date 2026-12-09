@@ -23,8 +23,8 @@ class LegacyScpTransfer {
   constructor (site, { spawnProcess = spawn, timeoutMs = 120000, interactive = false } = {}) {
     // Validate unsupported SSH options before retaining a minimal snapshot.
     buildSshArgs({ ...site, sftpMode: true })
-    const { host, port, username, privateKeyPath, identityFiles, identitiesOnly, useSshAgent, connectionHoppings, sshTunnels, proxy, proxyCommand, x11 } = site
-    this.site = Object.freeze({ host, port, username, privateKeyPath, identityFiles: identityFiles && Object.freeze([...identityFiles]), identitiesOnly, useSshAgent, connectionHoppings, sshTunnels, proxy, proxyCommand, x11 })
+    const { host, port, username, privateKeyPath, identityFiles, identitiesOnly, useSshAgent, allowLegacyRsaHostKey, connectionHoppings, sshTunnels, proxy, proxyCommand, x11 } = site
+    this.site = Object.freeze({ host, port, username, privateKeyPath, identityFiles: identityFiles && Object.freeze([...identityFiles]), identitiesOnly, useSshAgent, allowLegacyRsaHostKey: allowLegacyRsaHostKey === true, connectionHoppings, sshTunnels, proxy, proxyCommand, x11 })
     this.spawnProcess = spawnProcess
     this.timeoutMs = timeoutMs
     this.interactive = interactive

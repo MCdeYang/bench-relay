@@ -19,6 +19,7 @@ const sshConfig = {
       envLang: defaultEnvLang,
       enableSftp: false,
       fileProtocol: 'sftp',
+      allowLegacyRsaHostKey: false,
       sshTunnels: [],
       connectionHoppings: [],
       watchers: [],
@@ -46,6 +47,7 @@ const sshConfig = {
         commonFields.category, commonFields.colorTitle, commonFields.host, commonFields.username, commonFields.port,
         { type: 'input', name: 'privateKeyPath', label: '私钥文件路径' },
         { type: 'select', name: 'fileProtocol', label: '文件协议', options: [{ value: 'sftp', label: 'SFTP' }, { value: 'scp', label: '传统 SCP（需要远端 shell）' }] },
+        { type: 'switch', name: 'allowLegacyRsaHostKey', label: '兼容旧版 SSH 主机签名', valuePropName: 'checked', props: { label: '仅此站点允许 RSA/SHA-1（ssh-rsa）' } },
         commonFields.description, commonFields.type
       ]
     }

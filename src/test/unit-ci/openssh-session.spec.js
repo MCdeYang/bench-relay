@@ -92,3 +92,31 @@ test('unsupported legacy routes fail explicitly instead of falling back', async 
   await assert.rejects(startSession({ type: 'ssh', host: 'example.test', sshTunnels: [{}] }), /unavailable/)
   await assert.rejects(createHopProxy({ connectionHoppings: [{ host: 'jump.test' }] }), /unavailable/)
 })
+
+test('legacy RSA host compatibility is explicit and local to the connection', () => {
+  const { buildScpArgs } = require('../../app/server/session-openssh')
+  const { buildSubsystemArgs } = require('../../app/server/openssh-sftp')
+  const { buildListingSshArgs } = require('../../app/server/legacy-scp-protocol')
+  const { InteractiveLegacyScpBrowser } = require('../../app/server/legacy-scp-interactive-browser')
+  const { LegacyScpTransfer, buildTransferArgs } = require('../../app/server/legacy-scp-transfer')
+  const base = { host: 'board.example', username: 'root', port: 22 }
+  const opt = 'HostKeyAlgorithms=+ssh-rsa'
+  const build = site => [
+    buildSshArgs(site),
+    buildSshArgs({ ...site, sftpMode: true }),
+    buildScpArgs({ ...site, scpFiles: ['/tmp/br-fixture'], scpRemotePath: '/tmp' }, 'linux', () => ({ isFile: () => true, isSymbolicLink: () => false })),
+    buildSubsystemArgs(site),
+    buildSubsystemArgs(site, true),
+    buildListingSshArgs(site, '/tmp'),
+    buildTransferArgs(new LegacyScpTransfer(site).site, 'upload', '/tmp/br-fixture', '/tmp/br-fixture', 'ssh'),
+    buildSshArgs(new InteractiveLegacyScpBrowser(site).site)
+  ]
+  for (const args of build({ ...base, allowLegacyRsaHostKey: true })) {
+    assert.equal(args.filter(value => value === opt).length, 1)
+    assert.equal(args[args.indexOf(opt) - 1], '-o')
+    assert.equal(args.some(value => /PubkeyAcceptedAlgorithms|StrictHostKeyChecking=no/i.test(value)), false)
+  }
+  for (const value of [false, undefined, 'true', 1]) {
+    for (const args of build({ ...base, allowLegacyRsaHostKey: value })) assert.equal(args.includes(opt), false)
+  }
+})

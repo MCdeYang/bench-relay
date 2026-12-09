@@ -61,6 +61,7 @@ function buildSshArgs (options) {
   }
   if (options.identitiesOnly === true) args.push('-o', 'IdentitiesOnly=yes')
   if (options.useSshAgent === false) args.push('-o', 'IdentityAgent=none')
+  if (options.allowLegacyRsaHostKey === true) args.push('-o', 'HostKeyAlgorithms=+ssh-rsa')
   args.push(options.sftpMode && isIP(host) === 6 ? `[${host}]` : host)
   return args
 }

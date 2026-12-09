@@ -10,10 +10,10 @@ class LegacyScpBrowser {
   constructor (site, { spawnProcess = spawn, timeoutMs = 30000 } = {}) {
     // Validate unsupported SSH options before retaining a minimal snapshot.
     buildSshArgs({ ...site, sftpMode: true })
-    const { host, port, username, privateKeyPath, identityFiles, identitiesOnly, useSshAgent, connectionHoppings, sshTunnels, proxy, proxyCommand, x11 } = site
+    const { host, port, username, privateKeyPath, identityFiles, identitiesOnly, useSshAgent, allowLegacyRsaHostKey, connectionHoppings, sshTunnels, proxy, proxyCommand, x11 } = site
     // Snapshot permitted connection data; no credential or mutable caller
     // object is retained when another site becomes active.
-    this.site = Object.freeze({ host, port, username, privateKeyPath, identityFiles: identityFiles && Object.freeze([...identityFiles]), identitiesOnly, useSshAgent, connectionHoppings, sshTunnels, proxy, proxyCommand, x11 })
+    this.site = Object.freeze({ host, port, username, privateKeyPath, identityFiles: identityFiles && Object.freeze([...identityFiles]), identitiesOnly, useSshAgent, allowLegacyRsaHostKey: allowLegacyRsaHostKey === true, connectionHoppings, sshTunnels, proxy, proxyCommand, x11 })
     this.spawnProcess = spawnProcess
     this.timeoutMs = timeoutMs
     this.children = new Set()

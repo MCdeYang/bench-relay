@@ -396,7 +396,7 @@ export default auto(function SessionControl (props) {
   return (
     <div className='terminal-control fix'>
       {renderPaneControl()}
-      <span className='benchrelay-build-id' title='BenchRelay build 2026.12.08-FileAuth'>BenchRelay 2026.12.08-FileAuth</span>
+      <span className='benchrelay-build-id' title='BenchRelay build 2026.12.09-LegacySSH'>BenchRelay 2026.12.09-LegacySSH</span>
       {renderSftpPathFollowControl()}
       {renderSplitToggle()}
       {renderKeepaliveIcon()}

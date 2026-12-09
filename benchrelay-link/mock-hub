@@ -1,0 +1,9 @@
+#!/usr/bin/env node
+const net=require('node:net');
+const argument=process.argv.find(value=>/^\*127\.0\.0\.1:\d+$/.test(value));
+if(!argument)process.exit(2);
+const port=Number(argument.split(':').pop());
+const socket=net.connect(port,'127.0.0.1',()=>socket.write('DEVICE_READY\n'));
+socket.on('data',data=>socket.write(data));
+socket.on('error',()=>process.exit(1));
+

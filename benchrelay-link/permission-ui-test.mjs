@@ -40,11 +40,11 @@ try{
  one.stdin.write('USER_KEY\r');await until(()=>one.out.includes('USER_KEY'),'user keyboard');
  const headers={'X-BenchRelay-Token':token,'Content-Type':'application/json'},get=async()=>await (await fetch(new URL('/api/permission?com=COM42',url),{headers})).json();
  const old=await get();
- vm.runInContext("connectionAttempt={port:'COM42',id:'11111111111111111111111111111111'};setConnection('busy','正在连接')",context);
+ vm.runInContext("connectionAttempts['COM42']='11111111111111111111111111111111';setConnection('busy','正在连接')",context);
  assert.equal(els['connection-state'].textContent,'正在连接');
  await vm.runInContext("monitorConnection('COM42','11111111111111111111111111111111')",context);
  assert.equal(els['connection-state'].textContent,'桥已连接');
- vm.runInContext("connectionAttempt={port:'COM42',id:'33333333333333333333333333333333'};setConnection('busy','正在连接')",context);
+ vm.runInContext("connectionAttempts['COM42']='33333333333333333333333333333333';setConnection('busy','正在连接')",context);
  await vm.runInContext("monitorConnection('COM42','33333333333333333333333333333333')",context);
  assert.equal(els['connection-state'].textContent,'连接未确认','unrelated session is not success');
  await els['perm-readwrite'].onclick();

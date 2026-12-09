@@ -1,0 +1,396 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import os from 'node:os';
+import http from 'node:http';
+import net from 'node:net';
+import vm from 'node:vm';
+import assert from 'node:assert/strict';
+import { execFileSync, spawn } from 'node:child_process';
+
+if (process.platform !== 'win32') {
+  console.log('SKIP: windows-verify.mjs is intended for Windows.');
+  process.exit(0);
+}
+
+const go = process.env.BENCHRELAY_GO || 'go';
+const root = await fs.mkdtemp(path.join(os.tmpdir(), 'br-win-e2e-'));
+const bin = path.join(root, 'bin');
+const local = path.join(root, 'local');
+const roaming = path.join(root, 'roaming');
+const cfg = path.join(local, 'BenchRelayClean');
+await fs.mkdir(bin, { recursive: true });
+await fs.mkdir(path.join(local, 'Programs', 'hub4com'), { recursive: true });
+await fs.mkdir(roaming, { recursive: true });
+await fs.mkdir(cfg, { recursive: true });
+
+const mockSrc = path.join(root, 'mocks');
+await fs.mkdir(mockSrc, { recursive: true });
+
+// 1. Mock reg.exe: returns COM42 & COM43 on HKLM\...\SERIALCOMM, otherwise delegates or exits 0
+await fs.writeFile(path.join(mockSrc, 'reg.go'), `package main
+import (
+  "fmt"
+  "os"
+  "strings"
+)
+func main() {
+  args := strings.Join(os.Args[1:], " ")
+  if strings.Contains(args, "SERIALCOMM") {
+    fmt.Println("HKEY_LOCAL_MACHINE\\\\HARDWARE\\\\DEVICEMAP\\\\SERIALCOMM")
+    fmt.Println("    \\\\Device\\\\Serial0    REG_SZ    COM42")
+    fmt.Println("    \\\\Device\\\\Serial1    REG_SZ    COM43")
+  }
+}
+`);
+
+// 2. Mock hub4com.exe: connects to *127.0.0.1:<port>, sends DEVICE_READY\n, echoes data, exits on FORCE_DROP
+await fs.writeFile(path.join(mockSrc, 'hub.go'), `package main
+import (
+  "net"
+  "os"
+  "strings"
+)
+func main() {
+  var target string
+  for _, a := range os.Args[1:] {
+    if strings.HasPrefix(a, "*127.0.0.1:") {
+      target = strings.TrimPrefix(a, "*")
+    }
+  }
+  if target == "" { os.Exit(2) }
+  c, err := net.Dial("tcp", target)
+  if err != nil { os.Exit(1) }
+  defer c.Close()
+  _, _ = c.Write([]byte("DEVICE_READY\\n"))
+  buf := make([]byte, 4096)
+  for {
+    n, err := c.Read(buf)
+    if n > 0 {
+      s := string(buf[:n])
+      if strings.Contains(s, "FORCE_DROP") { os.Exit(0) }
+      _, _ = c.Write(buf[:n])
+    }
+    if err != nil { os.Exit(1) }
+  }
+}
+`);
+
+// 3. Mock MobaXterm.exe: appends args to %LOCALAPPDATA%\moba-args
+await fs.writeFile(path.join(mockSrc, 'moba.go'), `package main
+import (
+  "os"
+  "path/filepath"
+  "strings"
+)
+func main() {
+  f, err := os.OpenFile(filepath.Join(os.Getenv("LOCALAPPDATA"), "moba-args"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0600)
+  if err != nil { os.Exit(1) }
+  defer f.Close()
+  _, _ = f.WriteString(strings.Join(os.Args[1:], "\\n") + "\\n---\\n")
+}
+`);
+
+const regExe = path.join(bin, 'reg.exe');
+const hubExe = path.join(local, 'Programs', 'hub4com', 'hub4com.exe');
+const mobaExe = path.join(root, 'MobaXterm.exe');
+
+execFileSync(go, ['build', '-o', regExe, path.join(mockSrc, 'reg.go')], { stdio: 'inherit' });
+execFileSync(go, ['build', '-o', hubExe, path.join(mockSrc, 'hub.go')], { stdio: 'inherit' });
+execFileSync(go, ['build', '-o', mobaExe, path.join(mockSrc, 'moba.go')], { stdio: 'inherit' });
+await fs.writeFile(path.join(cfg, 'settings.json'), JSON.stringify({ moba: mobaExe }));
+
+const env = {
+  ...process.env,
+  LOCALAPPDATA: local,
+  USERPROFILE: root,
+  PATH: bin + path.delimiter + process.env.PATH,
+  BENCHRELAY_TEST_URL: '1'
+};
+const delay = ms => new Promise(r => setTimeout(r, ms));
+const children = [];
+function spawnChild(file, args) {
+  const p = spawn(process.execPath, [file, ...args], { env });
+  p.out = '';
+  p.closed = false;
+  p.stdout.on('data', b => { p.out += b.toString(); });
+  p.stderr.on('data', b => { p.out += b.toString(); });
+  p.on('close', () => { p.closed = true; });
+  children.push(p);
+  return p;
+}
+async function until(fn, label) {
+  for (let i = 0; i < 400; i++) {
+    if (await fn()) return;
+    await delay(25);
+  }
+  throw Error('timeout: ' + label);
+}
+
+class El {
+  constructor() {
+    this.children = [];
+    this.value = '';
+    this.disabled = false;
+    this.hidden = false;
+    this.textContent = '';
+    this.className = '';
+    this.options = [];
+    this.classList = { toggle() {} };
+  }
+  append(...items) { this.children.push(...items); }
+  replaceChildren(...items) { this.children = items; this.options = []; this.value = ''; }
+  add(opt) { this.children.push(opt); this.options.push(opt); if (!this.value) this.value = opt.value; }
+}
+
+try {
+  // Part 1: Launch app.mjs + two concurrent session.mjs instances
+  const app = spawnChild('app.mjs', []);
+  const one = spawnChild('session.mjs', ['COM42', '1500000', hubExe, '11111111111111111111111111111111', 'direct']);
+  const two = spawnChild('session.mjs', ['COM43', '115200', hubExe, '22222222222222222222222222222222', 'bookmark']);
+
+  await until(() => app.out.includes('http://') && one.out.includes('DEVICE_READY') && two.out.includes('DEVICE_READY'), 'startup');
+  const url = app.out.trim();
+  const token = new URL(url).searchParams.get('key');
+  const headers = { 'X-BenchRelay-Token': token, 'Content-Type': 'application/json' };
+
+  // Verify HTML + CSP + /api/status + /api/sessions
+  const page = await fetch(url);
+  assert.equal(page.status, 200);
+  const html = await page.text();
+  assert(html.includes('BENCHRELAY LINK'));
+
+  const status = await (await fetch(new URL('/api/status', url), { headers })).json();
+  assert.deepEqual(status.devices, ['COM42', 'COM43']);
+  assert.equal(status.hub, hubExe);
+  assert.equal(status.moba, mobaExe);
+  assert(Array.isArray(status.deviceDetails) && status.deviceDetails.length === 2);
+
+  const sessionsRes = await (await fetch(new URL('/api/sessions', url), { headers })).json();
+  assert.equal(sessionsRes.sessions.length, 2);
+  assert.equal(sessionsRes.sessions[0].com, 'COM42');
+  assert.equal(sessionsRes.sessions[0].baud, 1500000);
+  assert.equal(sessionsRes.sessions[1].com, 'COM43');
+
+  // Part 2: Simulated UI interactions (permissions, fast revoke without false disconnect note, history, custom baud)
+  const ids = [
+    'com', 'baud', 'baud-custom', 'baud-custom-wrap', 'status', 'open', 'hub', 'moba',
+    'launchmode', 'bookmark', 'bookmark-options', 'bookmark-command', 'cancel-pending',
+    'save', 'history-list', 'quick-history-list', 'history-editor', 'edit-com', 'edit-baud',
+    'edit-mode', 'edit-bookmark', 'edit-bookmark-wrap', 'edit-save', 'edit-cancel',
+    'connection-state', 'permission-status', 'perm-readonly', 'perm-readwrite',
+    'default-mode', 'save-default', 'watchers-tag', 'port-count-tag', 'sessions-list',
+    'nav-sessions-count', 'nav-history-count', 'pending-banner'
+  ];
+  const els = Object.fromEntries(ids.map(id => [id, new El()]));
+  els.baud.value = '1500000';
+  els.launchmode.value = 'direct';
+  let answer = false;
+  let prompts = 0;
+  const doc = {
+    getElementById: id => els[id],
+    createElement: () => new El(),
+    querySelectorAll: () => [],
+    documentElement: { setAttribute() {}, getAttribute: () => 'light' }
+  };
+  const ctx = vm.createContext({
+    document: doc,
+    Option: class { constructor(text, value) { this.text = text; this.value = value; } },
+    fetch: (u, o) => fetch(new URL(u, url), o),
+    setInterval: () => 0,
+    setTimeout: f => setTimeout(f, 1),
+    clearTimeout: () => {},
+    confirm: () => { prompts++; return answer; },
+    console
+  });
+  vm.runInContext(html.match(/<script>([\s\S]*?)<\/script>/)[1], ctx);
+
+  await until(() => els['permission-status'].textContent.includes('只读'), 'initial permission UI');
+  await els['perm-readwrite'].onclick();
+  assert.equal(prompts, 1);
+  assert(els['permission-status'].textContent.includes('只读'), 'cancel kept readonly');
+
+  answer = true;
+  await els['perm-readwrite'].onclick();
+  assert(els['permission-status'].textContent.includes('读写'), 'grant enabled readwrite');
+
+  // Verify fast revoke does NOT emit "Bridge disconnected or could not open the port"
+  const outBeforeRevoke = one.out.length;
+  one.stdin.write(Buffer.from([7])); // Ctrl+G
+  await until(() => one.out.slice(outBeforeRevoke).includes('read-only enabled'), 'Ctrl+G revoke');
+  await until(async () => {
+    await vm.runInContext('refreshPermission()', ctx);
+    return !els['perm-readwrite'].disabled;
+  }, 'fast 50ms bridge refresh after revoke');
+  assert(!one.out.slice(outBeforeRevoke).includes('Bridge disconnected or could not open the port'), 'no false alarm on revoke');
+
+  // Verify open connection with custom baud 1500000 & history persistence
+  await els.open.onclick();
+  const hist = await (await fetch(new URL('/api/history', url), { headers })).json();
+  assert.equal(hist.history.length, 1);
+  assert.equal(hist.history[0].baud, 1500000);
+
+  // Verify stopping COM43 via /api/session/stop
+  const stopRes = await fetch(new URL('/api/session/stop', url), {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ com: 'COM43', launchId: '22222222222222222222222222222222' })
+  });
+  assert.equal(stopRes.status, 200);
+  await until(() => two.closed, 'COM43 cleanly stopped via UI API');
+
+  // Verify device alias persistence
+  const aliasRes = await fetch(new URL('/api/aliases', url), {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ com: 'COM42', alias: '主路由 U-Boot' })
+  });
+  assert.equal(aliasRes.status, 200);
+  const statusAlias = await (await fetch(new URL('/api/status', url), { headers })).json();
+  assert.equal(statusAlias.aliases.COM42, '主路由 U-Boot');
+  assert.equal(statusAlias.deviceDetails.find(d => d.port === 'COM42')?.alias, '主路由 U-Boot');
+
+  // Verify AI ghost-text completion + Right-Arrow acceptance via local mock OpenAI server
+  const mockAiServer = http.createServer(async (req, res) => {
+    let body = '';
+    for await (const c of req) body += c;
+    const parsed = JSON.parse(body || '{}');
+    const prompt = parsed.messages?.[parsed.messages.length - 1]?.content || '';
+    const reply = prompt.includes('logread -') ? 'f' : prompt.includes('dmes') ? 'g | tail -n 50' : '';
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ choices: [{ message: { content: reply } }] }));
+  });
+  await new Promise(resolve => mockAiServer.listen(0, '127.0.0.1', resolve));
+  const aiUrl = `http://127.0.0.1:${mockAiServer.address().port}/v1`;
+  try {
+    const aiTest = await (await fetch(new URL('/api/ai/test', url), {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ baseUrl: aiUrl, model: 'test-model', apiKey: 'sk-test' })
+    })).json();
+    assert.equal(aiTest.ok, true);
+    assert.equal(aiTest.reply, 'f');
+
+    const aiSave = await fetch(new URL('/api/ai/settings', url), {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ enabled: true, baseUrl: aiUrl, model: 'test-model', apiKey: 'sk-test' })
+    });
+    assert.equal(aiSave.status, 200);
+
+    // Type 'dmes' -> local dictionary suggests 'g | tail -n 50'; accept with Right Arrow (\x1b[C)
+    const ghostStart = one.out.length;
+    one.stdin.write('dmes');
+    await until(() => one.out.slice(ghostStart).includes('\x1b[90mg | tail -n 50'), 'ghost text ANSI grey rendered');
+    one.stdin.write(Buffer.from([27, 91, 67])); // Right Arrow accepts suffix without auto-Enter
+    await until(() => {
+      const seg = one.out.slice(ghostStart).split('\x1b[K');
+      return seg.length > 1 && seg[seg.length - 1].includes('g | tail -n 50');
+    }, 'Right Arrow accepted ghost completion');
+    const afterAccept = one.out.slice(ghostStart).split('\x1b[K').pop();
+    assert(!afterAccept.includes('\r'), 'Right Arrow completion must NOT auto-submit Enter');
+    one.stdin.write('\r');
+  } finally {
+    mockAiServer.close();
+  }
+
+  // Verify stdio MCP server (initialize, list_serial_sessions, read_serial_output, send_serial_input guard)
+  const mcp = spawnChild('mcp.mjs', []);
+  const mcpLines = [];
+  let mcpBuf = '';
+  mcp.stdout.on('data', chunk => {
+    mcpBuf += chunk.toString();
+    while (mcpBuf.includes('\n')) {
+      const idx = mcpBuf.indexOf('\n');
+      const line = mcpBuf.slice(0, idx).trim();
+      mcpBuf = mcpBuf.slice(idx + 1);
+      if (line) mcpLines.push(JSON.parse(line));
+    }
+  });
+  const mcpRpc = (id, method, params = {}) => {
+    mcp.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n');
+    return until(() => mcpLines.find(m => m.id === id), 'mcp rpc ' + method).then(() => mcpLines.find(m => m.id === id));
+  };
+  const initRes = await mcpRpc(1, 'initialize', { protocolVersion: '2024-11-05' });
+  assert.equal(initRes.result.serverInfo.name, 'benchrelay-link-mcp');
+  const toolsRes = await mcpRpc(2, 'tools/list');
+  assert.equal(toolsRes.result.tools.length, 3);
+  const listRes = await mcpRpc(3, 'tools/call', { name: 'list_serial_sessions', arguments: {} });
+  const listJson = JSON.parse(listRes.result.content[0].text);
+  assert.equal(listJson.sessions.length, 1);
+  assert.equal(listJson.sessions[0].alias, '主路由 U-Boot');
+  assert.equal(listJson.sessions[0].mode, 'readonly');
+
+  const readRes = await mcpRpc(4, 'tools/call', { name: 'read_serial_output', arguments: { com: 'COM42' } });
+  const readJson = JSON.parse(readRes.result.content[0].text);
+  assert(readJson.text.includes('DEVICE_READY'), 'MCP reads in-memory serial output buffer');
+
+  const blockedSend = await mcpRpc(5, 'tools/call', { name: 'send_serial_input', arguments: { com: 'COM42', text: 'uname -a', appendNewline: true } });
+  assert.equal(blockedSend.result.isError, true, 'MCP write rejected in read-only mode');
+
+  // Authorize readwrite via API, then verify MCP send_serial_input succeeds
+  answer = true;
+  await vm.runInContext('refreshPermission()', ctx);
+  await els['perm-readwrite'].onclick();
+  const okSend = await mcpRpc(6, 'tools/call', { name: 'send_serial_input', arguments: { com: 'COM42', text: 'MCP_HELLO', appendNewline: true } });
+  assert(!okSend.result.isError, 'MCP write succeeds once authorized');
+  await until(() => one.out.includes('MCP_HELLO'), 'MCP command echoed on serial bridge');
+  mcp.stdin.end();
+  await until(() => mcp.closed, 'MCP server exited cleanly on stdin close');
+
+  // Verify same-port handover on COM42
+  const replacement = spawnChild('session.mjs', ['COM42', '115200', hubExe, '44444444444444444444444444444444']);
+  await until(() => one.closed && replacement.out.includes('DEVICE_READY'), 'same-port handover');
+  replacement.stdin.end(Buffer.from([29]));
+  await until(() => replacement.closed, 'replacement closed cleanly');
+
+  // Verify theme persistence across random-port restarts
+  const themeRes = await fetch(new URL('/api/preference', url), {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ theme: 'dark' })
+  });
+  assert.equal(themeRes.status, 200);
+  app.kill();
+  await until(() => app.closed, 'first app stopped for theme persistence check');
+  const app2 = spawnChild('app.mjs', []);
+  await until(() => app2.out.includes('http://'), 'second app started');
+  const url2 = app2.out.trim();
+  const token2 = new URL(url2).searchParams.get('key');
+  const html2 = await (await fetch(url2)).text();
+  assert(html2.includes('data-theme="dark"'), 'dark theme injected directly on initial render');
+  const status2 = await (await fetch(new URL('/api/status', url2), {
+    headers: { 'X-BenchRelay-Token': token2 }
+  })).json();
+  assert.equal(status2.theme, 'dark', 'dark theme persisted in settings.json');
+
+  // Part 3: Verify built installer (embedded PerMonitorV2 manifest + --silent + --uninstall in isolated test dir)
+  const setupExe = path.resolve('dist', 'BenchRelay-Link-Setup.exe');
+  const setupBytes = await fs.readFile(setupExe);
+  assert(setupBytes.includes('PerMonitorV2,system'), 'Setup.exe embeds PerMonitorV2 DPI manifest');
+  const installEnv = {
+    ...process.env,
+    LOCALAPPDATA: local,
+    APPDATA: roaming,
+    USERPROFILE: root,
+    BENCHRELAY_INSTALL_TEST: '1',
+    BENCHRELAY_TEST_SUFFIX: 'WinE2E'
+  };
+  execFileSync(setupExe, ['--silent'], { env: installEnv, stdio: 'inherit' });
+  const installedExe = path.join(local, 'Programs', 'BenchRelayLinkClean', 'BenchRelay-Link.exe');
+  const installedIco = path.join(local, 'Programs', 'BenchRelayLinkClean', 'benchrelay.ico');
+  const shortcut = path.join(roaming, 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'BenchRelay Link.lnk');
+  assert((await fs.stat(installedExe)).isFile(), 'installed BenchRelay-Link.exe exists');
+  assert((await fs.stat(installedIco)).isFile(), 'installed benchrelay.ico exists');
+  assert((await fs.stat(shortcut)).isFile(), 'Start Menu shortcut BenchRelay Link.lnk exists');
+  const appExeBytes = await fs.readFile(installedExe);
+  assert(appExeBytes.includes('PerMonitorV2,system'), 'BenchRelay-Link.exe embeds PerMonitorV2 DPI manifest');
+
+  execFileSync(setupExe, ['--uninstall', '--silent'], { env: installEnv, stdio: 'inherit' });
+  await assert.rejects(() => fs.stat(installedExe), 'uninstalled exe cleanly removed');
+
+  console.log('PASS: Windows E2E verification (coordinator, session, fast-revoke, /api/sessions, stop, custom baud, handover, installer & uninstaller)');
+} finally {
+  for (const p of children) if (!p.closed) p.kill();
+  await delay(150);
+  await fs.rm(root, { recursive: true, force: true }).catch(() => {});
+}

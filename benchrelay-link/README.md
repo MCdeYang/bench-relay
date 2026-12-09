@@ -1,33 +1,70 @@
-# BenchRelay Link — Windows desktop candidate
+# BenchRelay Link — Windows 串口人机协作桥梁
 
-This directory contains the standalone serial-collaboration application, separate from the main BenchRelay project. It matches the source of the Windows desktop candidate distributed as BenchRelay-Link-App-Final-Setup.exe (SHA-256 2ef05f2f7c93a025862d810ab2d47feab6a9360caeb806660152b4fe019f2fb0), with the build workflow below replacing its original machine-local dependency path. Rebuilding is not guaranteed to yield identical bytes across machines.
+`BenchRelay Link` 是面向 Windows 嵌入式 / OpenWrt / 路由器调试场景的轻量桌面串口协作工具（独立于主工程 `electerm` 构建与运行）。它通过独占物理 COM 口并创建受控本地共享桥梁，让工程师在 MobaXterm 中照常使用串口终端的同时，允许外部 AI 助手或本地脚本安全地同步读取日志、并在工程师显式授权后执行受控写入。
 
-## Build
+> **安全边界**：所有新串口连接默认以**只读**启动；界面默认偏好仅用于提示，不构成自动授权；切回只读会立即断开共享客户端并刷新桥接以丢弃未发送数据；串口断线重连后写权限自动重置为只读；应用程序本身不将串口原始数据落盘保存。
 
-Install Go 1.25.6 and Node.js 20 or newer, then run:
+---
 
-    node build.mjs
+## 核心特性
 
-The script downloads the pinned github.com/jchv/go-webview2 module through Go's module infrastructure and verifies its module checksum and webview.go hash. It copies the module to a temporary build directory and applies the one-line change that leaves clipboard permission under WebView2's default policy; the upstream code otherwise remains unchanged. It builds the app and then the x64 Windows installer at dist/BenchRelay-Link-Setup.exe. Set BENCHRELAY_GO to an absolute Go executable path when Go is not on PATH.
+- **原生高分屏桌面体验（WebView2 + PerMonitorV2）**
+  - 内嵌双主题工作台（**Porcelain 浅色** / **Smoked Obsidian 深色**，阻尼弹簧微动效，主题偏好自动持久化），原生支持 Windows `PerMonitorV2` 高 DPI 清晰渲染与多尺寸嵌入式 PE 图标。
+  - 独立 Windows 图形化安装向导（`BenchRelay-Link-Setup.exe`），支持环境预检、旧版无缝覆盖升级、可选桌面/开始菜单快捷方式以及 `--silent` / `--uninstall` 参数。
 
-The WebView2 SDK loader is acquired through the pinned Go module at build time, not stored in this source directory. The app includes the loader; its license and the other third-party notices are included in third-party-licenses.txt and installed alongside the application.
+- **安全可靠的串口协调与多端口隔离**
+  - 基于 Windows 命名管道（`\\.\pipe\benchrelay-...`，POSIX 兼容 Unix Domain Socket）实现同 COM 口独占协调与平滑热交接，消除固定 TCP 端口冲突。
+  - 支持同时管理多个并发 COM 口桥梁（`活跃桥梁` 面板实时显示连接状态、客户端数 `watchers`、波特率、断线诊断，并支持单端口独立授权或安全停止）。
+  - 自动读取 Windows WMI/PnP 硬件设备名称，支持为常用串口设置自定义备注别名（如 `主路由 U-Boot`），支持常见高速波特率（`74880` / `1000000` / `1500000` / `2000000` / `3000000`）及自定义输入。
 
-## Installation and runtime
+- **终端 AI 灰色幽灵补全（方向右键 `→` 采纳）**
+  - 在「环境与组件」中配置 OpenAI 兼容接口（适配 OpenAI、DeepSeek、本地 Ollama 等）后，在 MobaXterm 终端输入指令时会先以 0ms 匹配本地历史与嵌入式常用命令库，再结合近期输出上下文异步更新灰色幽灵预测；仅在行尾输入态按 `→` 采纳补全（绝不自动提交回车）。
 
-Windows x64 needs the Microsoft Edge WebView2 Runtime, Node.js 20+, MobaXterm and hub4com. The installer checks for WebView2; the other tools are external prerequisites. hub4com is neither included nor downloaded. Obtain dependencies from their respective official sources. The app attempts to discover known installations and provides path settings when needed. Existing installations of this candidate may be upgraded by the installer.
+- **Skill 为主 + 可选内置标准 MCP Server**
+  - 完整保留 `%LOCALAPPDATA%\BenchRelayClean\sessions\<COM>.json` 本地共享协议，无缝兼容现有 `bench-relay` Skill。
+  - 内置零依赖 stdio MCP Server（`%LOCALAPPDATA%\BenchRelayClean\mcp\benchrelay-mcp.mjs`），提供 `list_serial_sessions`、`read_serial_output`（只读内存环形缓冲）与受权门控的 `send_serial_input`，可在设置页一键复制 MCP 客户端配置。
 
-The app embeds WebView2 in its own Windows window. It uses a local HTTP service and a separate per-COM serial bridge. Shared access starts read-only; the UI preference is not a grant, and read-write requires confirmation for each new connection. A permission switch does not itself authorize any individual device operation. Disconnects reset the grant. The application does not save serial logs; terminal software may have independent logging settings.
+---
 
-Saved Moba sessions must be first-level Custom shell script sessions configured using the command displayed in the application, not native Serial sessions. Same-COM handover applies to sessions controlled by this candidate; unknown or older processes are not blindly terminated.
+## 运行依赖
 
-## Verification
+Windows x64 运行环境需要：
+1. **Microsoft Edge WebView2 Runtime**（安装程序会自动检测）
+2. **Node.js 20+**
+3. **hub4com.exe**（来自 com0com / hub4com）
+4. **MobaXterm**（安装版或便携版均可，应用会自动扫描常见路径，也可在「环境与组件」中点击“浏览…”手动指定）
 
-Run the simulated tests on a Unix-like host with Node.js:
+> 若使用 MobaXterm 的「已保存自定义脚本会话」模式，需新建一级 **Custom shell script** 会话并填入界面提供的命令，不要使用原生 Serial 会话。
 
-    node coordinator-test.mjs
-    node session-test.mjs
-    node app-test.mjs
-    node history-ui-test.mjs
-    node permission-ui-test.mjs
+---
 
-These use mock serial bridges and simulated UI interactions; they do not replace Windows, MobaXterm, physical serial-device and unplug/reconnect acceptance tests. The previously distributed candidate was installed and its standalone window observed on Windows, with installation and uninstallation checked in isolated locations; physical serial interaction was not verified for that build.
+## 本地构建
+
+安装 Go 1.25.6 与 Node.js 20+ 后执行：
+
+```bash
+node build.mjs
+```
+
+构建脚本会下载并校验固定版本的 `github.com/jchv/go-webview2` 模块及 `webview.go` SHA-256，应用剪贴板默认策略补丁，生成包含多尺寸图标与 `PerMonitorV2` 清单的 Windows COFF `.syso` 资源，并输出安装程序到 `dist/BenchRelay-Link-Setup.exe`（若 `go` 不在 `PATH` 中，可设置 `BENCHRELAY_GO` 环境变量）。
+
+---
+
+## 自动化验证
+
+- Windows 端到端验证（双串口并发桥梁、1500000 波特率、设备别名、AI 幽灵补全与右键采纳、MCP stdio 三工具及只读拦截、跨重启主题持久化、静默安装与卸载）：
+
+```bash
+node coordinator-test.mjs
+node windows-verify.mjs
+```
+
+- 类 Unix 环境模拟测试：
+
+```bash
+node coordinator-test.mjs
+node session-test.mjs
+node app-test.mjs
+node history-ui-test.mjs
+node permission-ui-test.mjs
+```

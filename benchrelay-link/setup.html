@@ -1,0 +1,348 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BenchRelay Link 安装向导</title>
+<style>
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  font-family: "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif;
+  background: #f4f5f7;
+  color: #181c22;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+  font-size: 12.5px;
+  user-select: none;
+}
+.wizard {
+  width: 100%;
+  max-width: 536px;
+  background: #ffffff;
+  border: 1px solid #dfe3e8;
+  border-radius: 7px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+  overflow: hidden;
+}
+.hero {
+  background: #fafafa;
+  border-bottom: 1px solid #dfe3e8;
+  padding: 14px 18px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.hero svg {
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+}
+.hero h1 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: #181c22;
+}
+.hero p {
+  margin: 2px 0 0;
+  font-size: 11.5px;
+  color: #6b7280;
+}
+.badge-ver {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  background: #eff6ff;
+  color: #1d4ed8;
+  border: 1px solid #bfdbfe;
+  vertical-align: middle;
+}
+.body {
+  padding: 14px 18px 16px;
+}
+.section-title {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #4b5563;
+  margin: 0 0 6px;
+}
+.checks {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.check-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: 5px;
+  background: #f8f9fa;
+  border: 1px solid #dfe3e8;
+}
+.check-row strong { font-size: 12.5px; color: #181c22; }
+.check-row span { font-size: 11.5px; color: #6b7280; }
+.pill {
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.pill.ok { background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; }
+.pill.warn { background: #fffbeb; color: #b45309; border: 1px solid #fcd34d; }
+.pill.info { background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; }
+
+.path-box {
+  padding: 8px 11px;
+  border-radius: 5px;
+  background: #f8f9fa;
+  border: 1px solid #dfe3e8;
+  font-family: Consolas, monospace;
+  font-size: 12px;
+  color: #374151;
+  margin-bottom: 14px;
+  word-break: break-all;
+}
+.opts {
+  display: grid;
+  gap: 7px;
+  margin-bottom: 16px;
+}
+.opt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: #1f2937;
+  cursor: pointer;
+}
+.opt input { width: 15px; height: 15px; accent-color: #151821; cursor: pointer; }
+.notice {
+  padding: 9px 11px;
+  border-radius: 5px;
+  background: #f8f9fa;
+  border: 1px solid #dfe3e8;
+  color: #4b5563;
+  font-size: 12px;
+  line-height: 1.5;
+  margin-bottom: 16px;
+}
+.notice.err {
+  background: #fef2f2;
+  border-color: #fca5a5;
+  color: #b91c1c;
+}
+.notice.ok {
+  background: #ecfdf5;
+  border-color: #a7f3d0;
+  color: #065f46;
+}
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+button {
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  border-radius: 5px;
+  padding: 8px 15px;
+  cursor: pointer;
+  border: 1px solid #c8cfd8;
+  background: #ffffff;
+  color: #1f2937;
+}
+button:hover:enabled { background: #eef0f3; }
+button.primary {
+  background: #151821;
+  border-color: transparent;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 2px 6px rgba(15, 23, 42, 0.18);
+  color: #ffffff;
+}
+button.primary:hover:enabled { background: #212634; border-color: transparent; }
+button:disabled { opacity: 0.5; cursor: not-allowed; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div class="wizard">
+  <div class="hero">
+    <svg viewBox="0 0 512 512" fill="none" aria-hidden="true">
+      <defs>
+        <linearGradient id="tileBg" x1="256" y1="28" x2="256" y2="484" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stop-color="#222B38"/><stop offset="100%" stop-color="#141A22"/>
+        </linearGradient>
+        <linearGradient id="topArm" x1="176" y1="190" x2="322" y2="190" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stop-color="#38BDF8"/><stop offset="100%" stop-color="#2563EB"/>
+        </linearGradient>
+        <linearGradient id="botArm" x1="190" y1="322" x2="324" y2="322" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stop-color="#0D9488"/><stop offset="100%" stop-color="#2DD4BF"/>
+        </linearGradient>
+      </defs>
+      <rect x="28" y="28" width="456" height="456" rx="102" fill="url(#tileBg)"/>
+      <rect x="30" y="30" width="452" height="452" rx="100" stroke="#364354" stroke-width="4"/>
+      <rect x="90" y="132" width="76" height="248" rx="20" fill="#2B3646" stroke="#4B5B70" stroke-width="6"/>
+      <rect x="346" y="132" width="76" height="248" rx="20" fill="#2B3646" stroke="#4B5B70" stroke-width="6"/>
+      <rect x="114" y="176" width="28" height="28" rx="7" fill="#E2E8F0"/>
+      <rect x="114" y="308" width="28" height="28" rx="7" fill="#94A3B8"/>
+      <rect x="370" y="176" width="28" height="28" rx="7" fill="#94A3B8"/>
+      <rect x="370" y="308" width="28" height="28" rx="7" fill="#E2E8F0"/>
+      <path d="M188 190 H322 L292 160" stroke="url(#topArm)" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M324 322 H190 L220 352" stroke="url(#botArm)" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/>
+      <rect x="232" y="232" width="48" height="48" rx="12" fill="#18202B" stroke="#64748B" stroke-width="6"/>
+      <rect x="247" y="247" width="18" height="18" rx="4" fill="#F8FAFC"/>
+    </svg>
+    <div>
+      <h1>BenchRelay Link <span class="badge-ver">v0.2.0</span></h1>
+      <p>Windows 串口桥接工具 · 安装向导</p>
+    </div>
+  </div>
+
+  <div class="body">
+    <div id="step-setup">
+      <div class="section-title">运行环境检查</div>
+      <div class="checks">
+        <div class="check-row">
+          <div><strong>Microsoft Edge WebView2</strong><br><span id="chk-wv2-text">检测中...</span></div>
+          <span id="chk-wv2-pill" class="pill ok">已就绪</span>
+        </div>
+        <div class="check-row">
+          <div><strong>Node.js 20+ 运行时</strong><br><span id="chk-node-text">检测中...</span></div>
+          <span id="chk-node-pill" class="pill info">检测中</span>
+        </div>
+        <div class="check-row">
+          <div><strong>安装方式</strong><br><span id="chk-mode-text">当前用户安装</span></div>
+          <span id="chk-mode-pill" class="pill info">检查中</span>
+        </div>
+      </div>
+
+      <div class="section-title">安装路径</div>
+      <div id="install-dir" class="path-box">读取中...</div>
+
+      <div class="opts">
+        <label class="opt"><input id="opt-startmenu" type="checkbox" checked> 创建开始菜单快捷方式</label>
+        <label class="opt"><input id="opt-desktop" type="checkbox" checked> 创建桌面快捷方式</label>
+      </div>
+
+      <div id="setup-notice" class="notice">安装过程中不会关闭已有串口会话。hub4com 与 MobaXterm 属于外部依赖，安装后可在软件设置页自动识别或手动指定路径。</div>
+
+      <div class="actions">
+        <button type="button" id="btn-cancel">取消</button>
+        <button type="button" id="btn-install" class="primary">开始安装</button>
+      </div>
+    </div>
+
+    <div id="step-done" hidden>
+      <div class="notice ok" style="font-size:12.5px">
+        <strong>安装已完成</strong><br>
+        BenchRelay Link 已安装至本机并注册到“应用和功能”，可随时从开始菜单或系统设置中卸载。
+      </div>
+      <div id="done-path" class="path-box"></div>
+      <div class="actions">
+        <button type="button" id="btn-close">关闭</button>
+        <button type="button" id="btn-launch" class="primary">立即启动 BenchRelay Link</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const token = '__TOKEN__';
+async function api(url, method = 'GET', data) {
+  const res = await fetch(url, {
+    method,
+    headers: { 'X-Setup-Token': token, 'Content-Type': 'application/json' },
+    body: data ? JSON.stringify(data) : undefined
+  });
+  const body = await res.json();
+  if (!res.ok) throw Error(body.error || '操作失败');
+  return body;
+}
+
+async function init() {
+  try {
+    const info = await api('/api/preflight');
+    document.getElementById('install-dir').textContent = info.installDir;
+    document.getElementById('chk-wv2-text').textContent = '版本 ' + info.webview2;
+    const nodeText = document.getElementById('chk-node-text');
+    const nodePill = document.getElementById('chk-node-pill');
+    if (info.nodeVersion) {
+      nodeText.textContent = '已安装 ' + info.nodeVersion;
+      nodePill.textContent = '已就绪';
+      nodePill.className = 'pill ok';
+    } else {
+      nodeText.textContent = '未检测到 Node.js 20+（安装后请从 nodejs.org 安装）';
+      nodePill.textContent = '需补装';
+      nodePill.className = 'pill warn';
+    }
+    const modeText = document.getElementById('chk-mode-text');
+    const modePill = document.getElementById('chk-mode-pill');
+    if (info.upgrade) {
+      modeText.textContent = '检测到旧版安装，将覆盖升级并保留原有配置';
+      modePill.textContent = '覆盖升级';
+      modePill.className = 'pill ok';
+    } else {
+      modeText.textContent = '全新安装（仅当前 Windows 用户，无需管理员权限）';
+      modePill.textContent = '全新安装';
+      modePill.className = 'pill info';
+    }
+    if (info.blockedReason) {
+      const n = document.getElementById('setup-notice');
+      n.className = 'notice err';
+      n.textContent = info.blockedReason;
+      document.getElementById('btn-install').disabled = true;
+    }
+  } catch (e) {
+    const n = document.getElementById('setup-notice');
+    n.className = 'notice err';
+    n.textContent = e.message;
+  }
+}
+
+document.getElementById('btn-cancel').onclick = () => api('/api/close', 'POST', {}).catch(() => {});
+document.getElementById('btn-close').onclick = () => api('/api/close', 'POST', {}).catch(() => {});
+
+document.getElementById('btn-install').onclick = async () => {
+  const btn = document.getElementById('btn-install');
+  const cancelBtn = document.getElementById('btn-cancel');
+  const notice = document.getElementById('setup-notice');
+  btn.disabled = true;
+  cancelBtn.disabled = true;
+  btn.textContent = '正在安装...';
+  try {
+    const res = await api('/api/install', 'POST', {
+      startMenu: document.getElementById('opt-startmenu').checked,
+      desktop: document.getElementById('opt-desktop').checked
+    });
+    document.getElementById('done-path').textContent = res.executable;
+    document.getElementById('step-setup').hidden = true;
+    document.getElementById('step-done').hidden = false;
+  } catch (e) {
+    notice.className = 'notice err';
+    notice.textContent = e.message;
+    btn.disabled = false;
+    cancelBtn.disabled = false;
+    btn.textContent = '开始安装';
+  }
+};
+
+document.getElementById('btn-launch').onclick = async () => {
+  const btn = document.getElementById('btn-launch');
+  btn.disabled = true;
+  try { await api('/api/launch', 'POST', {}); }
+  catch (e) { alert(e.message); btn.disabled = false; }
+};
+
+init();
+</script>
+</body>
+</html>

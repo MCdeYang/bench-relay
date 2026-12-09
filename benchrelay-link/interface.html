@@ -1,153 +1,2304 @@
 <!doctype html>
-<html lang="zh-CN">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="zh-CN" data-theme="__THEME__">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>BenchRelay Link</title>
 <style>
-:root{font-family:"Segoe UI","Microsoft YaHei UI",sans-serif;color:#e9f3f2;background:#101b23}
-*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(circle at 80% 0%,#1d3f43 0,transparent 35%),#101b23}
-main{max-width:1000px;margin:auto;padding:58px 30px 36px}.brand{font-size:15px;font-weight:700;letter-spacing:.16em;color:#71e2c8}
-header{display:flex;align-items:end;justify-content:space-between;gap:20px;margin:32px 0 38px}h1{font-size:38px;letter-spacing:-.035em;margin:0 0 8px}header p{color:#9eb4b9;margin:0;font-size:15px}
-.badge{color:#9bead5;background:#183733;padding:9px 14px;border-radius:20px;font-size:13px;white-space:nowrap}
-.grid{display:grid;grid-template-columns:1.4fr 1fr;gap:20px}.card{background:#192a33;border:1px solid #29404a;border-radius:18px;padding:28px;box-shadow:0 20px 50px #07111644}
-h2{font-size:19px;margin:0 0 9px}p{line-height:1.6;color:#a6b9bd;margin:0}.fields{display:grid;grid-template-columns:1fr 1fr;gap:15px;margin:25px 0 22px}
-label{display:block;font-size:13px;color:#b5c9ca;margin-bottom:8px}select,input{width:100%;color:#eef8f5;background:#112129;border:1px solid #3a555d;border-radius:9px;padding:13px;font-size:15px;outline:none}
-select:focus,input:focus{border-color:#73dfc5}button{border:0;border-radius:10px;padding:14px 20px;background:#78e0c3;color:#102621;font-size:15px;font-weight:700;cursor:pointer}
-button:disabled{opacity:.45;cursor:not-allowed}.full{width:100%}.meta{margin-top:18px;font-size:13px;color:#8fa9ad}.status{margin-top:18px;min-height:24px;color:#a7efd8;font-size:14px}.error{color:#ffb4a6}
-.shortcuts{margin-top:24px;display:grid;gap:16px}.row{display:flex;justify-content:space-between;gap:20px;border-top:1px solid #2e444d;padding-top:15px;color:#b2c6c8;font-size:14px}
-kbd{font:13px Consolas,monospace;color:#def3ef;background:#0f2026;padding:5px 8px;border-radius:6px}
-details{margin-top:20px}.deps{font-size:14px;color:#b5c9ca;cursor:pointer}.setup{margin-top:22px;display:grid;gap:14px}.setup p{font-size:13px}.setup input{font-size:13px}.links{display:flex;gap:18px;flex-wrap:wrap;margin-top:18px}a{font-size:13px;color:#87e1ca}
-.history{margin-top:24px;padding-top:22px;border-top:1px solid #2e444d}.history-list{display:grid;gap:10px;margin-top:15px}.history-item{background:#112129;border:1px solid #2e444d;border-radius:10px;padding:12px}.history-item strong{display:block;font-size:14px}.history-item small{display:block;color:#a6b9bd;line-height:1.5;overflow-wrap:anywhere;margin:5px 0 10px}.history-actions{display:flex;gap:8px}.history-actions button{font-size:13px;padding:8px 12px}.history-actions .remove{background:#344850;color:#e9f3f2}
-footer{padding-top:25px;color:#78969a;font-size:12px}
-@media(max-width:700px){.grid{grid-template-columns:1fr}header{align-items:start;flex-direction:column}h1{font-size:30px}}
+:root {
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+  --ease-rail: cubic-bezier(0.22, 1.08, 0.36, 1);
 
-/* Compact desktop layout inspired by MobaXterm session settings */
-:root{font-family:"Segoe UI","Microsoft YaHei UI",sans-serif;color:#dedede;background:#111}
-body{background:#111;font-size:13px}main{max-width:1040px;padding:14px 16px 20px}
-.brand{font-size:12px;letter-spacing:.05em;color:#b9c7d5}header{margin:12px 0;align-items:center;border-bottom:1px solid #444;padding-bottom:10px}
-h1{font-size:19px;letter-spacing:0;margin:0 0 3px}header p,p{font-size:12px;color:#bdbdbd;line-height:1.45}
-.badge{font-size:12px;border-radius:2px;background:#31383e;color:#dedede;padding:5px 9px}
-.grid{grid-template-columns:minmax(340px,1.15fr) minmax(320px,1fr);gap:10px}
-.card{border:1px solid #666;border-radius:0;background:#151515;box-shadow:none;padding:12px}
-h2{font-size:14px;font-weight:600;margin:0 0 6px}.fields{margin:10px 0;gap:8px}
-label{font-size:12px;margin:8px 0 4px;color:#cfcfcf}select,input{background:#181818;border:1px solid #666;border-radius:0;padding:5px 7px;font-size:13px;color:#eee}
-select:focus,input:focus{border-color:#7294ba}button{border:1px solid #777;border-radius:0;padding:6px 11px;background:#383838;color:#eee;font-size:12px;font-weight:400}button:hover:enabled{background:#4a5057;border-color:#92accb}
-.status,.meta{font-size:12px;margin-top:8px}.status{min-height:18px}.shortcuts{margin-top:10px;gap:5px}.row{padding-top:6px;font-size:12px}kbd{border-radius:0;font-size:11px;padding:3px;background:#333}
-details{margin-top:10px}.setup{margin-top:10px;gap:7px}.links{margin-top:8px}.history{margin-top:12px;padding-top:10px}.history-list{gap:5px;margin-top:8px}.history-item{border-radius:0;background:#202020;border-color:#555;padding:8px}.history-item strong{font-size:12px}.history-item small{font-size:11px;margin:3px 0 5px}.history-actions button{padding:4px 8px}.history-actions .remove{background:#333;color:#eee}
-.permission{border:1px solid #666;margin-top:10px;padding:8px}.permission-row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.permission-row select{width:auto}.active-mode{border-color:#82a9d6;background:#33465c}.permission-status{color:#c8d4e3;min-height:18px}footer{padding-top:10px}
-@media(max-width:700px){.grid{grid-template-columns:1fr}header{flex-direction:row;align-items:center}}
+  /* Porcelain Cold Crystal (Light) */
+  --tonal-0: #ebedf2;
+  --tonal-1: #f4f5f8;
+  --tonal-2: #ffffff;
+  --tonal-3: #f1f3f7;
+  --tonal-4: #e7eaf0;
+  --border: rgba(15, 23, 42, 0.09);
+  --border-strong: rgba(15, 23, 42, 0.16);
+  --specular: rgba(255, 255, 255, 0.92);
+  --sheen: linear-gradient(176deg, rgba(255, 255, 255, 0.9) 0%, rgba(255, 255, 255, 0) 44%);
+  --surface-shadow: inset 0 1px 0 var(--specular), 0 1px 3px rgba(15, 23, 42, 0.05), 0 8px 20px -10px rgba(15, 23, 42, 0.08);
+  --text: #111318;
+  --text-2: #4b5262;
+  --text-3: #70788a;
 
-/* Light desktop theme */
-:root{color:#243449;background:#eef2f7}body{background:#eef2f7;color:#243449}main{max-width:1100px;padding:14px 18px}.brand{color:#2f5f9c;font-weight:700}header{border-color:#d3dce8}h1{color:#1d304c}.badge{display:inline-flex;align-items:center;gap:7px;background:#e8edf4;color:#53677f;border:1px solid #d5dfeb;border-radius:4px}.badge::before{content:'';width:8px;height:8px;border-radius:50%;background:#91a1b4}.badge.connected{background:#e7f6ee;color:#197b4c;border-color:#b8e4cb}.badge.connected::before{background:#1eaa62}.badge.busy{background:#eaf2fe;color:#325f9c;border-color:#cadaf0}.badge.busy::before{background:transparent;border:2px solid #a9c0e0;border-top-color:#336bb3;animation:spin .85s linear infinite}.badge.failed{background:#fff1ec;color:#a14327;border-color:#eccabd}.badge.failed::before{background:#c9623d}
-@keyframes spin{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){.badge.busy::before{animation:none;background:#467ab9;border:0}}
-.card{background:#fff;border:1px solid #ced8e4;border-radius:5px;box-shadow:0 2px 7px #263b5010}h2{color:#213c61}.title-icon{vertical-align:-3px;margin-right:6px;color:#5181ba}.grid{gap:10px}label{color:#52657d}select,input{background:#fff;border-color:#bfcbd9;color:#243449;border-radius:3px}select:focus,input:focus{border-color:#477fbf;box-shadow:0 0 0 2px #bed4ed}
-button{border-color:#becbd9;background:#f3f6fa;color:#263e5c;border-radius:3px}button:hover:enabled{background:#e4edf8;border-color:#80a6d1}#open{background:#346fb3;color:#fff;border-color:#346fb3;font-weight:600}#open:hover:enabled{background:#285f9d}.permission{border-color:#d4deea;background:#f8fafc;border-radius:4px}.active-mode{border-color:#4683c6;background:#dceafa;color:#184a83}.permission-status{color:#31577f}.status{min-height:24px;padding:5px 8px;background:#e7f5ed;border-left:3px solid #36a36c;color:#216942;border-radius:2px}.status:empty{visibility:hidden}.status.error{background:#fff1ec;border-color:#d46c4b;color:#a53e22}
-.row{border-color:#e2e8f0;color:#53657a}kbd{background:#e9eef5;color:#455a74;border-radius:3px}.history{border-color:#dce4ed}.history-item{background:#f7f9fc;border-color:#d8e2ee;border-radius:4px}.history-item small,.meta,p{color:#6b7b8e}.history-actions .remove{background:#f4f6f9;color:#415b7a}.deps{color:#416998}a{color:#2c6bad}footer{color:#7a8a9d}
-</style></head>
-<body><main>
-<div class="brand">BENCHRELAY LINK</div>
-<header><div><h1>连接你的串口设备</h1></div><span id="connection-state" class="badge" role="status">未连接</span></header>
-<div class="grid"><section class="card"><h2><svg class="title-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m7 9 3 3-3 3m5 0h5"/></svg>新建连接</h2>
-<div class="fields"><div><label for="com">串口设备</label><select id="com"></select></div><div><label for="baud">波特率</label><select id="baud"><option>115200</option><option>9600</option><option>19200</option><option>38400</option><option>57600</option><option>230400</option><option>460800</option><option>921600</option></select></div></div>
-<label for="launchmode">打开方式</label><select id="launchmode"><option value="direct">直接打开本地会话</option><option value="bookmark">使用已保存的自定义脚本会话</option></select>
-<div id="bookmark-options" hidden style="margin-top:16px"><label for="bookmark">一级保存会话名称</label><input id="bookmark" placeholder="例如 BenchRelay Link"><details><summary class="deps">会话配置说明</summary><p class="meta">在 MobaXterm 新建一级 Custom shell script 会话，粘贴下方命令并保存。不要使用原生 Serial 会话。</p></details><input id="bookmark-command" readonly aria-label="保存会话脚本命令"><button id="cancel-pending" type="button" style="margin-top:10px">清除未启动的请求</button></div>
-<div class="permission"><h2><svg class="title-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/></svg>助手权限 · 当前串口</h2><div id="permission-status" class="permission-status" role="status">请选择连接</div><div class="permission-row"><button id="perm-readonly" type="button">只读</button><button id="perm-readwrite" type="button">读写</button></div><label for="default-mode">新会话默认偏好</label><div class="permission-row"><select id="default-mode"><option value="readonly">只读</option><option value="readwrite">读写（每次确认）</option></select><button id="save-default" type="button">保存偏好</button></div><details><summary class="deps">权限说明</summary><p>助手操作仍需逐条授权。切换权限后共享客户端需重连；断线后恢复只读。用户键盘不受限。</p></details></div>
-<button id="open" class="full" style="margin-top:10px">打开本地会话</button><div id="status" class="status" role="status"></div></section>
-<aside class="card"><h2>会话快捷键</h2><div class="shortcuts"><div class="row"><span>切换助手读写权限</span><kbd>Ctrl + G</kbd></div><div class="row"><span>退出会话</span><kbd>Ctrl + ]</kbd></div><div class="row"><span>发送保留控制字符</span><kbd>Ctrl + V</kbd></div></div><div class="history"><h2><svg class="title-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>最近连接</h2><div id="history-list" class="history-list"></div>
-<div id="history-editor" class="history-item" hidden style="margin-top:15px">
-<h2>编辑连接</h2>
-<label for="edit-com">串口设备</label><input id="edit-com" placeholder="COM5" maxlength="7">
-<label for="edit-baud">波特率</label><input id="edit-baud" type="number" min="1" max="4000000">
-<label for="edit-mode">打开方式</label><select id="edit-mode"><option value="direct">直接打开本地会话</option><option value="bookmark">使用已保存的自定义脚本会话</option></select>
-<div id="edit-bookmark-wrap"><label for="edit-bookmark">一级保存会话名称</label><input id="edit-bookmark" maxlength="120"></div>
-<div class="history-actions" style="margin-top:14px"><button id="edit-save" type="button">保存</button><button id="edit-cancel" type="button" class="remove">取消</button></div>
-</div></div></aside></div>
-<details class="card"><summary class="deps">组件设置</summary><div class="setup"><p>自动检测 Node.js、MobaXterm 和 hub4com。若路径未识别，可填写本机安装位置并保存。</p><div><label for="hub">hub4com.exe</label><input id="hub" placeholder="C:\...\hub4com.exe"></div><div><label for="moba">MobaXterm.exe</label><input id="moba" placeholder="C:\...\MobaXterm.exe"></div><button id="save">保存组件路径</button><div class="links"><a href="https://sourceforge.net/projects/com0com/files/hub4com/" target="_blank" rel="noreferrer">获取 hub4com</a><a href="https://mobaxterm.mobatek.net/download.html" target="_blank" rel="noreferrer">获取 MobaXterm</a><a href="https://nodejs.org/en/download" target="_blank" rel="noreferrer">获取 Node.js</a></div></div></details>
-<footer>串口数据不会由 BenchRelay Link 保存。终端软件的日志设置独立生效。</footer></main>
+  /* Machined Obsidian CTA on Porcelain */
+  --cta-bg: #151821;
+  --cta-bg-hover: #212634;
+  --cta-fg: #f8f9fc;
+  --cta-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 2px 6px rgba(15, 23, 42, 0.18);
+
+  /* Optical Telemetry Accents */
+  --accent: #2563eb;
+  --accent-ice: #0284c7;
+  --accent-soft: rgba(37, 99, 235, 0.09);
+  --ok: #15803d;
+  --ok-bg: rgba(22, 163, 74, 0.10);
+  --ok-border: rgba(22, 163, 74, 0.25);
+  --warn: #b45309;
+  --warn-bg: rgba(217, 119, 6, 0.10);
+  --warn-border: rgba(217, 119, 6, 0.28);
+  --err: #b91c1c;
+  --err-bg: rgba(220, 38, 38, 0.09);
+  --err-border: rgba(220, 38, 38, 0.24);
+
+  --radius: 8px;
+  --radius-sm: 6px;
+  --font: "Segoe UI Variable", "Segoe UI", "Microsoft YaHei UI", system-ui, -apple-system, sans-serif;
+  --mono: "Cascadia Code", "JetBrains Mono", Consolas, monospace;
+}
+
+html[data-theme="dark"] {
+  /* Smoked Obsidian (inspired by Obsidian Prism tonal hierarchy) */
+  --tonal-0: #08090c;
+  --tonal-1: #0d0f14;
+  --tonal-2: #13161e;
+  --tonal-3: #1a1e29;
+  --tonal-4: #222736;
+  --border: rgba(255, 255, 255, 0.075);
+  --border-strong: rgba(255, 255, 255, 0.14);
+  --specular: rgba(255, 255, 255, 0.095);
+  --sheen: linear-gradient(176deg, rgba(255, 255, 255, 0.032) 0%, rgba(160, 185, 245, 0.008) 38%, rgba(8, 9, 12, 0.18) 100%);
+  --surface-shadow: inset 0 1px 0 var(--specular), 0 12px 28px -10px rgba(0, 0, 0, 0.65), 0 1px 2px rgba(0, 0, 0, 0.45);
+  --text: #eef0f5;
+  --text-2: #a0a8b8;
+  --text-3: #6c7486;
+
+  /* Porcelain Platinum CTA on Obsidian */
+  --cta-bg: #ebedf3;
+  --cta-bg-hover: #ffffff;
+  --cta-fg: #0d0f14;
+  --cta-shadow: inset 0 1px 0 #ffffff, 0 2px 10px rgba(0, 0, 0, 0.45);
+
+  /* Optical Telemetry Accents */
+  --accent: #5cc6fc;
+  --accent-ice: #8ce0ff;
+  --accent-soft: rgba(92, 198, 252, 0.11);
+  --ok: #4cc39a;
+  --ok-bg: rgba(76, 195, 154, 0.11);
+  --ok-border: rgba(76, 195, 154, 0.28);
+  --warn: #e2b354;
+  --warn-bg: rgba(226, 179, 84, 0.11);
+  --warn-border: rgba(226, 179, 84, 0.28);
+  --err: #ea6b60;
+  --err-bg: rgba(234, 67, 53, 0.12);
+  --err-border: rgba(234, 67, 53, 0.28);
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  font-family: var(--font);
+  font-size: 13px;
+  color: var(--text);
+  background: var(--tonal-0);
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+  transition: background-color 0.2s var(--ease-out), color 0.18s var(--ease-out);
+}
+
+.app-shell {
+  display: grid;
+  grid-template-columns: 204px 1fr;
+  height: 100vh;
+}
+
+/* Sidebar */
+.sidebar {
+  background: var(--tonal-1);
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  padding: 13px 10px 12px;
+  user-select: none;
+}
+
+.brand-box {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 2px 4px 11px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 10px;
+}
+
+.brand-logo {
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  transition: transform 0.28s var(--ease-spring);
+}
+.brand-box:hover .brand-logo { transform: scale(1.06); }
+
+.brand-title {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--text);
+  line-height: 1.2;
+}
+
+.brand-sub {
+  font-size: 11px;
+  color: var(--text-3);
+  margin-top: 1px;
+}
+
+.nav {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex: 1;
+}
+
+.nav-indicator {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 33px;
+  border-radius: var(--radius-sm);
+  background: var(--tonal-3);
+  border: 1px solid var(--border-strong);
+  box-shadow: inset 0 1px 0 var(--specular);
+  pointer-events: none;
+  transition: transform 0.26s var(--ease-rail), height 0.2s var(--ease-out), opacity 0.15s;
+  z-index: 0;
+}
+
+.nav-btn {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 9px;
+  width: 100%;
+  padding: 7px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-2);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  text-align: left;
+  transition: color 0.16s ease, transform 0.16s var(--ease-spring);
+}
+
+.nav-btn:hover {
+  color: var(--text);
+  background: transparent;
+  border-color: transparent;
+}
+.nav-btn:active { transform: scale(0.98); }
+
+.nav-btn.active {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.nav-btn svg {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  opacity: 0.78;
+  transition: transform 0.24s var(--ease-spring), color 0.16s, opacity 0.16s;
+}
+.nav-btn:hover svg { transform: scale(1.08); opacity: 1; }
+.nav-btn.active svg { color: var(--accent); opacity: 1; }
+
+.nav-count {
+  margin-left: auto;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--tonal-3);
+  border: 1px solid var(--border);
+  color: var(--text-2);
+  transition: background-color 0.18s, color 0.18s, border-color 0.18s;
+}
+
+.nav-btn.active .nav-count {
+  background: var(--accent-soft);
+  border-color: transparent;
+  color: var(--accent);
+}
+
+.nav-dot {
+  margin-left: auto;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--warn);
+}
+
+.sidebar-foot {
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.theme-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--tonal-2);
+  box-shadow: inset 0 1px 0 var(--specular);
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 0.16s, color 0.16s, background-color 0.16s, transform 0.16s var(--ease-spring);
+}
+
+.theme-toggle:hover {
+  border-color: var(--border-strong);
+  background: var(--tonal-3);
+  color: var(--text);
+}
+.theme-toggle:active { transform: scale(0.98); }
+.theme-toggle svg { transition: transform 0.35s var(--ease-spring); }
+.theme-toggle:hover svg { transform: rotate(22deg); }
+
+.sidebar-note {
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--text-3);
+  padding: 0 3px;
+}
+
+/* Main Area */
+.main-area {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  height: 100vh;
+  background: var(--tonal-0);
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 18px;
+  border-bottom: 1px solid var(--border);
+  background: var(--tonal-1);
+}
+
+.topbar-title h1 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.topbar-title p {
+  margin: 1px 0 0;
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+
+.topbar-pills {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 5px;
+  font-size: 11.5px;
+  font-weight: 550;
+  background: var(--tonal-2);
+  border: 1px solid var(--border);
+  box-shadow: inset 0 1px 0 var(--specular);
+  color: var(--text-2);
+  white-space: nowrap;
+  transition: border-color 0.16s, background-color 0.16s, color 0.16s, transform 0.16s var(--ease-spring);
+}
+
+.pill.clickable { cursor: pointer; }
+.pill.clickable:hover { border-color: var(--border-strong); background: var(--tonal-3); color: var(--text); }
+.pill.clickable:active { transform: scale(0.97); }
+
+.pill::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--text-3);
+  transition: background-color 0.2s, box-shadow 0.2s;
+}
+
+.pill.connected { background: var(--ok-bg); color: var(--ok); border-color: var(--ok-border); }
+.pill.connected::before { background: var(--ok); }
+.pill.busy { background: var(--accent-soft); color: var(--accent); border-color: rgba(92, 198, 252, 0.35); }
+.pill.busy::before {
+  background: transparent;
+  border: 1.8px solid var(--border-strong);
+  border-top-color: var(--accent);
+  animation: spin 0.75s linear infinite;
+}
+.pill.failed { background: var(--err-bg); color: var(--err); border-color: var(--err-border); }
+.pill.failed::before { background: var(--err); }
+.pill.warn { background: var(--warn-bg); color: var(--warn); border-color: var(--warn-border); }
+.pill.warn::before { background: var(--warn); }
+
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.content-scroll {
+  flex: 1;
+  overflow-y: auto;
+  padding: 14px 18px 20px;
+}
+
+.banner-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--ok-bg);
+  border: 1px solid var(--ok-border);
+  color: var(--ok);
+  font-size: 12px;
+  font-weight: 500;
+  animation: slideDown 0.22s var(--ease-out);
+}
+.status:empty { display: none; }
+.status.error {
+  background: var(--err-bg);
+  border-color: var(--err-border);
+  color: var(--err);
+}
+
+.alert-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--warn-bg);
+  border: 1px solid var(--warn-border);
+  color: var(--warn);
+  font-size: 12px;
+}
+.alert-bar[hidden] { display: none; }
+
+@keyframes slideDown {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes viewEnter {
+  from { opacity: 0; transform: translateY(7px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.view[hidden] { display: none; }
+.view.entering .card {
+  animation: viewEnter 0.24s var(--ease-out) both;
+}
+.view.entering .stack-col > .card:nth-child(2) {
+  animation-delay: 0.04s;
+}
+
+.workspace-grid {
+  display: grid;
+  grid-template-columns: minmax(320px, 1.15fr) minmax(300px, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+
+.stack-col {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* Smoked Obsidian / Porcelain Optical Card */
+.card {
+  position: relative;
+  background-color: var(--tonal-2);
+  background-image: var(--sheen);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px 16px;
+  box-shadow: var(--surface-shadow);
+  transition: border-color 0.2s var(--ease-out), box-shadow 0.22s var(--ease-out);
+}
+
+.card:hover {
+  border-color: var(--border-strong);
+}
+
+.card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.card-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 650;
+  color: var(--text);
+}
+
+.card-title svg {
+  width: 15px;
+  height: 15px;
+  color: var(--accent);
+}
+
+.card-sub {
+  font-size: 12px;
+  color: var(--text-3);
+  margin: 0 0 10px;
+  line-height: 1.5;
+}
+
+/* Form Elements */
+.fields-2 {
+  display: grid;
+  grid-template-columns: 1.3fr 1fr;
+  gap: 10px;
+}
+
+.field { margin-bottom: 10px; }
+.field:last-child { margin-bottom: 0; }
+
+label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--text-2);
+  margin-bottom: 5px;
+}
+
+.label-hint {
+  font-weight: 400;
+  color: var(--text-3);
+  font-size: 11px;
+}
+
+select, input, textarea {
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--tonal-3);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 12.5px;
+  outline: none;
+  transition: border-color 0.16s, box-shadow 0.16s, background-color 0.16s;
+}
+
+select:focus, input:focus, textarea:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+  background: var(--tonal-2);
+}
+
+input.mono, textarea.mono { font-family: var(--mono); font-size: 11.5px; }
+textarea.mono { resize: vertical; line-height: 1.45; }
+
+.check-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+  cursor: pointer;
+  margin-bottom: 10px;
+}
+.check-toggle input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.inline-link-btn {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--accent);
+  cursor: pointer;
+}
+.inline-link-btn:hover:enabled {
+  background: transparent;
+  text-decoration: underline;
+}
+
+.input-group {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+}
+.input-group input { flex: 1; min-width: 0; }
+
+/* Tactile Buttons */
+button {
+  font-family: var(--font);
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--tonal-3);
+  box-shadow: inset 0 1px 0 var(--specular);
+  color: var(--text);
+  padding: 7px 12px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  transition: background-color 0.15s, border-color 0.15s, color 0.15s, transform 0.14s var(--ease-spring);
+}
+
+button:hover:enabled {
+  background: var(--tonal-4);
+  border-color: var(--border-strong);
+}
+
+button:active:enabled { transform: scale(0.985); }
+button:disabled { opacity: 0.42; cursor: not-allowed; }
+
+button.primary {
+  background: var(--cta-bg);
+  border-color: transparent;
+  box-shadow: var(--cta-shadow);
+  color: var(--cta-fg);
+  padding: 9px 16px;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+button.primary:hover:enabled {
+  background: var(--cta-bg-hover);
+  border-color: transparent;
+}
+
+button.ghost {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  color: var(--text-2);
+  padding: 5px 8px;
+}
+
+button.ghost:hover:enabled {
+  background: var(--tonal-3);
+  border-color: transparent;
+  color: var(--text);
+}
+
+button.danger {
+  color: var(--err);
+  border-color: var(--err-border);
+  background: var(--err-bg);
+  box-shadow: none;
+}
+
+button.danger:hover:enabled {
+  border-color: var(--err);
+}
+
+button.sm { padding: 5px 10px; font-size: 11.5px; }
+.full { width: 100%; }
+
+/* Segmented Permission Control with Sliding Pill */
+.perm-box {
+  background: var(--tonal-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  margin-bottom: 11px;
+}
+
+.perm-status-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  margin-bottom: 9px;
+}
+
+.perm-switch {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 3px;
+  border-radius: var(--radius-sm);
+  background: var(--tonal-3);
+  border: 1px solid var(--border);
+}
+
+.perm-thumb {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
+  width: calc(50% - 5px);
+  border-radius: 4px;
+  opacity: 0;
+  pointer-events: none;
+  transition: transform 0.26s var(--ease-spring), opacity 0.16s, background-color 0.2s, border-color 0.2s;
+}
+
+.perm-thumb.ro {
+  opacity: 1;
+  transform: translateX(0);
+  background: var(--ok-bg);
+  border: 1px solid var(--ok-border);
+}
+
+.perm-thumb.rw {
+  opacity: 1;
+  transform: translateX(calc(100% + 4px));
+  background: var(--warn-bg);
+  border: 1px solid var(--warn-border);
+}
+
+.perm-switch button {
+  position: relative;
+  z-index: 1;
+  padding: 6px 10px;
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  color: var(--text-2);
+}
+.perm-switch button:hover:enabled { background: transparent; color: var(--text); }
+.perm-switch button.active-mode#perm-readonly { color: var(--ok); }
+.perm-switch button.active-mode#perm-readwrite { color: var(--warn); }
+
+.pref-row {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+}
+.pref-row select { flex: 1; }
+
+.subpanel {
+  margin-top: 10px;
+  padding: 11px 13px;
+  border-radius: var(--radius-sm);
+  background: var(--tonal-1);
+  border: 1px dashed var(--border-strong);
+  animation: slideDown 0.2s var(--ease-out);
+}
+
+/* Shortcuts */
+.shortcut-list {
+  display: grid;
+  gap: 6px;
+}
+
+.shortcut-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 9px;
+  border-radius: var(--radius-sm);
+  background: var(--tonal-1);
+  border: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--text-2);
+  transition: border-color 0.16s, background-color 0.16s;
+}
+.shortcut-row:hover {
+  border-color: var(--border-strong);
+  background: var(--tonal-3);
+}
+
+kbd {
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--tonal-2);
+  border: 1px solid var(--border-strong);
+  box-shadow: inset 0 1px 0 var(--specular);
+  color: var(--text);
+}
+
+/* Lists: Active Sessions & History */
+.card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(295px, 1fr));
+  gap: 10px;
+}
+
+.session-card, .history-item {
+  background: var(--tonal-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 12px 14px;
+  box-shadow: inset 0 1px 0 var(--specular);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  transition: border-color 0.18s, transform 0.2s var(--ease-spring);
+}
+.session-card:hover, .history-item:hover {
+  border-color: var(--border-strong);
+  transform: translateY(-1px);
+}
+
+.session-top, .history-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.history-item strong, .session-port {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.history-item small, .session-meta {
+  font-size: 11.5px;
+  color: var(--text-3);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 7px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  background: var(--tonal-3);
+  border: 1px solid var(--border);
+  color: var(--text-2);
+}
+
+.tag.ok { background: var(--ok-bg); border-color: var(--ok-border); color: var(--ok); }
+.tag.warn { background: var(--warn-bg); border-color: var(--warn-border); color: var(--warn); }
+.tag.err { background: var(--err-bg); border-color: var(--err-border); color: var(--err); }
+
+.history-actions, .session-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 2px;
+}
+
+.history-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 9px;
+}
+
+.empty-state {
+  padding: 22px 16px;
+  text-align: center;
+  border-radius: var(--radius);
+  border: 1px dashed var(--border-strong);
+  background: var(--tonal-1);
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+/* Settings */
+.dep-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 9px;
+  margin-bottom: 14px;
+}
+
+.dep-tile {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--tonal-1);
+  box-shadow: inset 0 1px 0 var(--specular);
+}
+
+.dep-tile strong { display: block; font-size: 12px; margin-bottom: 3px; }
+.dep-tile span { font-size: 11px; color: var(--text-3); word-break: break-all; }
+
+.links {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+a {
+  font-size: 12px;
+  color: var(--accent);
+  text-decoration: none;
+  font-weight: 500;
+}
+a:hover { text-decoration: underline; }
+
+details summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+  user-select: none;
+}
+
+.meta {
+  font-size: 11.5px;
+  color: var(--text-3);
+  line-height: 1.5;
+  margin: 5px 0 0;
+}
+
+/* Modal with Damped Spring */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(5, 6, 9, 0.62);
+  backdrop-filter: blur(5px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  z-index: 100;
+  animation: fadeIn 0.16s ease-out;
+}
+.modal-backdrop[hidden] { display: none; }
+
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes modalSpring {
+  from { opacity: 0; transform: scale(0.95) translateY(6px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+.modal-card {
+  width: 100%;
+  max-width: 430px;
+  background-color: var(--tonal-2);
+  background-image: var(--sheen);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  padding: 18px 20px;
+  box-shadow: var(--surface-shadow), 0 24px 48px rgba(0, 0, 0, 0.45);
+  animation: modalSpring 0.24s var(--ease-spring);
+}
+
+.modal-card h3 {
+  margin: 0 0 6px;
+  font-size: 15px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.modal-list {
+  margin: 10px 0 16px;
+  padding: 9px 13px 9px 26px;
+  border-radius: var(--radius-sm);
+  background: var(--warn-bg);
+  border: 1px solid var(--warn-border);
+  color: var(--text-2);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@media (max-width: 760px) {
+  .app-shell { grid-template-columns: 1fr; height: auto; min-height: 100vh; }
+  body { overflow: auto; }
+  .main-area { height: auto; }
+  .sidebar { border-right: 0; border-bottom: 1px solid var(--border); }
+  .nav { flex-direction: row; flex-wrap: wrap; }
+  .nav-indicator { display: none; }
+  .nav-btn { width: auto; }
+  .workspace-grid { grid-template-columns: 1fr; }
+  .dep-grid { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+<div class="app-shell">
+  <aside class="sidebar">
+    <div class="brand-box">
+      <svg class="brand-logo" viewBox="0 0 512 512" fill="none" aria-hidden="true">
+        <defs>
+          <linearGradient id="logoBg" x1="256" y1="28" x2="256" y2="484" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#222B38"/><stop offset="100%" stop-color="#141A22"/>
+          </linearGradient>
+          <linearGradient id="topArm" x1="176" y1="190" x2="322" y2="190" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#38BDF8"/><stop offset="100%" stop-color="#2563EB"/>
+          </linearGradient>
+          <linearGradient id="botArm" x1="190" y1="322" x2="324" y2="322" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#0D9488"/><stop offset="100%" stop-color="#2DD4BF"/>
+          </linearGradient>
+        </defs>
+        <rect x="28" y="28" width="456" height="456" rx="102" fill="url(#logoBg)"/>
+        <rect x="30" y="30" width="452" height="452" rx="100" stroke="#364354" stroke-width="4"/>
+        <rect x="90" y="132" width="76" height="248" rx="20" fill="#2B3646" stroke="#4B5B70" stroke-width="6"/>
+        <rect x="346" y="132" width="76" height="248" rx="20" fill="#2B3646" stroke="#4B5B70" stroke-width="6"/>
+        <rect x="114" y="176" width="28" height="28" rx="7" fill="#E2E8F0"/>
+        <rect x="114" y="308" width="28" height="28" rx="7" fill="#94A3B8"/>
+        <rect x="370" y="176" width="28" height="28" rx="7" fill="#94A3B8"/>
+        <rect x="370" y="308" width="28" height="28" rx="7" fill="#E2E8F0"/>
+        <path d="M188 190 H322 L292 160" stroke="url(#topArm)" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M324 322 H190 L220 352" stroke="url(#botArm)" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/>
+        <rect x="232" y="232" width="48" height="48" rx="12" fill="#18202B" stroke="#64748B" stroke-width="6"/>
+        <rect x="247" y="247" width="18" height="18" rx="4" fill="#F8FAFC"/>
+      </svg>
+      <div>
+        <div class="brand-title">BENCHRELAY LINK</div>
+        <div class="brand-sub">串口桥接控制台</div>
+      </div>
+    </div>
+
+    <nav class="nav" aria-label="主导航">
+      <div id="nav-indicator" class="nav-indicator" aria-hidden="true"></div>
+      <button type="button" class="nav-btn active" data-nav="workspace">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="m7 9 3 3-3 3m5 0h5"/></svg>
+        <span>连接工作台</span>
+      </button>
+      <button type="button" class="nav-btn" data-nav="sessions">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 12h4l2-5 4 10 2-5h4"/><circle cx="4" cy="12" r="1.5"/><circle cx="20" cy="12" r="1.5"/></svg>
+        <span>活跃桥梁</span>
+        <span id="nav-sessions-count" class="nav-count">0</span>
+      </button>
+      <button type="button" class="nav-btn" data-nav="history">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+        <span>最近连接</span>
+        <span id="nav-history-count" class="nav-count">0</span>
+      </button>
+      <button type="button" class="nav-btn" data-nav="settings">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1Z"/></svg>
+        <span>环境与组件</span>
+        <span id="nav-settings-dot" class="nav-dot" hidden></span>
+      </button>
+    </nav>
+
+    <div class="sidebar-foot">
+      <button type="button" id="theme-toggle" class="theme-toggle">
+        <span id="theme-label">浅色界面</span>
+        <svg id="theme-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41"/></svg>
+      </button>
+      <div class="sidebar-note">串口原始数据不会由 BenchRelay Link 落盘，终端软件日志策略独立生效。</div>
+    </div>
+  </aside>
+
+  <div class="main-area">
+    <header class="topbar">
+      <div class="topbar-title">
+        <h1 id="view-heading">连接你的串口设备</h1>
+        <p id="view-desc">选择物理串口并在 MobaXterm 中打开独占共享桥梁，助手默认只读。</p>
+      </div>
+      <div class="topbar-pills">
+        <button type="button" id="env-pill" class="pill clickable">检测环境中</button>
+        <span id="connection-state" class="pill" role="status">未连接</span>
+        <button type="button" id="refresh-ports" class="sm" title="重新扫描串口与组件">
+          <svg id="refresh-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+          刷新设备
+        </button>
+      </div>
+    </header>
+
+    <div class="content-scroll">
+      <div class="banner-stack">
+        <div id="status" class="status" role="status"></div>
+        <div id="pending-banner" class="alert-bar" hidden>
+          <span>存在尚未启动的“已保存自定义脚本会话”请求，需先在 MobaXterm 中运行或取消后才能重新发起。</span>
+          <button type="button" id="banner-cancel-pending" class="sm">清除待启动请求</button>
+        </div>
+      </div>
+
+      <!-- View: Workspace -->
+      <section id="view-workspace" class="view">
+        <div class="workspace-grid">
+          <div class="stack-col">
+            <div class="card">
+              <div class="card-head">
+                <h2 class="card-title">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m7 9 3 3-3 3m5 0h5"/></svg>
+                  新建串口连接
+                </h2>
+                <span id="port-count-tag" class="tag">0 个在线端口</span>
+              </div>
+
+              <div class="fields-2 field">
+                <div>
+                  <label for="com">串口设备 <button type="button" id="toggle-alias-btn" class="inline-link-btn">备注别名</button></label>
+                  <select id="com"></select>
+                </div>
+                <div>
+                  <label for="baud">波特率 <span class="label-hint">bps</span></label>
+                  <select id="baud">
+                    <option value="115200">115200 (常用)</option>
+                    <option value="9600">9600</option>
+                    <option value="19200">19200</option>
+                    <option value="38400">38400</option>
+                    <option value="57600">57600</option>
+                    <option value="74880">74880 (ESP)</option>
+                    <option value="230400">230400</option>
+                    <option value="460800">460800</option>
+                    <option value="921600">921600</option>
+                    <option value="1000000">1000000</option>
+                    <option value="1500000">1500000 (高速)</option>
+                    <option value="2000000">2000000</option>
+                    <option value="3000000">3000000</option>
+                    <option value="custom">自定义波特率…</option>
+                  </select>
+                </div>
+              </div>
+
+              <div id="alias-editor-row" class="subpanel" hidden style="margin-top:0;margin-bottom:10px">
+                <label for="port-alias-input">为当前串口添加设备备注 <span class="label-hint">留空清除</span></label>
+                <div class="input-group">
+                  <input id="port-alias-input" maxlength="40" placeholder="例如 主路由 U-Boot / DUT-A">
+                  <button type="button" id="save-port-alias" class="sm">保存</button>
+                </div>
+              </div>
+
+              <div id="baud-custom-wrap" class="field" hidden>
+                <label for="baud-custom">自定义波特率 <span class="label-hint">1 – 4,000,000</span></label>
+                <input id="baud-custom" type="number" min="1" max="4000000" placeholder="例如 1500000">
+              </div>
+
+              <div class="field">
+                <label for="launchmode">打开方式</label>
+                <select id="launchmode">
+                  <option value="direct">直接打开本地会话（推荐）</option>
+                  <option value="bookmark">使用已保存的自定义脚本会话</option>
+                </select>
+              </div>
+
+              <div id="bookmark-options" class="subpanel" hidden>
+                <div class="field">
+                  <label for="bookmark">一级保存会话名称</label>
+                  <input id="bookmark" placeholder="例如 BenchRelay Link">
+                </div>
+                <div class="field">
+                  <label for="bookmark-command">MobaXterm 自定义脚本命令</label>
+                  <div class="input-group">
+                    <input id="bookmark-command" class="mono" readonly aria-label="保存会话脚本命令">
+                    <button type="button" id="copy-bookmark-cmd" class="sm">复制</button>
+                  </div>
+                </div>
+                <details>
+                  <summary>如何配置 MobaXterm 一级保存会话</summary>
+                  <p class="meta">在 MobaXterm 新建一级 <strong>Custom shell script</strong> 会话，粘贴上方命令并保存。切勿使用原生 Serial 会话。</p>
+                </details>
+                <div style="margin-top:10px">
+                  <button id="cancel-pending" type="button" class="sm">清除未启动的请求</button>
+                </div>
+              </div>
+
+              <div style="margin-top:14px">
+                <button id="open" class="primary full">打开本地会话</button>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <h2 class="card-title">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+                  快速重连
+                </h2>
+                <button type="button" id="goto-history-quick" class="ghost sm">全部记录 →</button>
+              </div>
+              <div id="quick-history-list" class="shortcut-list">
+                <div class="empty-state" style="padding:13px">暂无历史记录，打开连接后可在此一键重连。</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="stack-col">
+            <div class="card">
+              <div class="card-head">
+                <h2 class="card-title">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/></svg>
+                  助手权限 · 当前串口
+                </h2>
+                <span id="watchers-tag" class="tag">0 个共享客户端</span>
+              </div>
+
+              <div class="perm-box">
+                <div id="permission-status" class="perm-status-line" role="status">请选择连接</div>
+                <div class="perm-switch">
+                  <div id="perm-thumb" class="perm-thumb" aria-hidden="true"></div>
+                  <button id="perm-readonly" type="button">只读保护</button>
+                  <button id="perm-readwrite" type="button">允许读写</button>
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="default-mode">新会话默认偏好</label>
+                <div class="pref-row">
+                  <select id="default-mode">
+                    <option value="readonly">只读（推荐）</option>
+                    <option value="readwrite">读写（每次连接仍需手动确认）</option>
+                  </select>
+                  <button id="save-default" type="button">保存偏好</button>
+                </div>
+              </div>
+
+              <details style="margin-top:9px">
+                <summary>安全与授权边界说明</summary>
+                <p class="meta">新连接始终以只读启动，偏好设置不会自动放行写入；切回只读会立即刷新桥接以丢弃待发送数据；用户键盘输入始终不受限制。</p>
+              </details>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <h2 class="card-title">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"/></svg>
+                  终端快捷键
+                </h2>
+              </div>
+              <div class="shortcut-list">
+                <div class="shortcut-row"><span>切换助手读写权限</span><kbd>Ctrl + G</kbd></div>
+                <div class="shortcut-row"><span>安全退出会话</span><kbd>Ctrl + ]</kbd></div>
+                <div class="shortcut-row"><span>发送保留控制字符</span><kbd>Ctrl + V</kbd></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- View: Active Sessions -->
+      <section id="view-sessions" class="view" hidden>
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-title">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 12h4l2-5 4 10 2-5h4"/></svg>
+              当前活跃串口桥梁
+            </h2>
+            <button type="button" id="refresh-sessions" class="sm">刷新状态</button>
+          </div>
+          <p class="card-sub">同时查看所有已开启的 BenchRelay 串口桥接会话、共享客户端数量、最近一次断线诊断，并可单独调整权限或安全断开。</p>
+          <div id="sessions-list" class="card-grid"></div>
+        </div>
+      </section>
+
+      <!-- View: History -->
+      <section id="view-history" class="view" hidden>
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-title">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+              最近连接记录
+            </h2>
+            <span class="tag">最多保留 30 条</span>
+          </div>
+
+          <div id="history-editor" class="subpanel" hidden style="margin-top:0;margin-bottom:12px">
+            <div class="card-head" style="margin-bottom:8px">
+              <strong style="font-size:13px">编辑连接预设</strong>
+            </div>
+            <div class="fields-2 field">
+              <div><label for="edit-com">串口设备</label><input id="edit-com" placeholder="COM5" maxlength="7"></div>
+              <div><label for="edit-baud">波特率</label><input id="edit-baud" type="number" min="1" max="4000000"></div>
+            </div>
+            <div class="fields-2 field">
+              <div>
+                <label for="edit-mode">打开方式</label>
+                <select id="edit-mode">
+                  <option value="direct">直接打开本地会话</option>
+                  <option value="bookmark">使用已保存的自定义脚本会话</option>
+                </select>
+              </div>
+              <div id="edit-bookmark-wrap">
+                <label for="edit-bookmark">一级保存会话名称</label>
+                <input id="edit-bookmark" maxlength="120">
+              </div>
+            </div>
+            <div class="history-actions">
+              <button id="edit-save" type="button" class="primary sm">保存修改</button>
+              <button id="edit-cancel" type="button" class="sm">取消</button>
+            </div>
+          </div>
+
+          <div id="history-list" class="history-list"></div>
+        </div>
+      </section>
+
+      <!-- View: Settings -->
+      <section id="view-settings" class="view" hidden>
+        <div class="stack-col">
+          <div class="card">
+            <div class="card-head">
+              <h2 class="card-title">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 2 2 7l10 5 10-5-10-5ZM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>
+                运行依赖与路径设置
+              </h2>
+              <button type="button" id="rescan-deps" class="sm">重新检测</button>
+            </div>
+
+            <div class="dep-grid">
+              <div class="dep-tile">
+                <strong>Node.js 运行时</strong>
+                <span id="dep-node-state">检测中...</span>
+              </div>
+              <div class="dep-tile">
+                <strong>hub4com.exe</strong>
+                <span id="dep-hub-state">检测中...</span>
+              </div>
+              <div class="dep-tile">
+                <strong>MobaXterm.exe</strong>
+                <span id="dep-moba-state">检测中...</span>
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="hub">hub4com.exe 路径 <span class="label-hint">留空即使用自动探测</span></label>
+              <div class="input-group">
+                <input id="hub" placeholder="C:\...\hub4com.exe">
+                <button type="button" id="browse-hub">浏览…</button>
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="moba">MobaXterm.exe 路径 <span class="label-hint">支持安装版与便携版</span></label>
+              <div class="input-group">
+                <input id="moba" placeholder="C:\...\MobaXterm.exe">
+                <button type="button" id="browse-moba">浏览…</button>
+              </div>
+            </div>
+
+            <div style="margin-top:12px">
+              <button id="save" type="button" class="primary sm">保存组件路径</button>
+            </div>
+
+            <div class="links">
+              <a href="https://sourceforge.net/projects/com0com/files/hub4com/" target="_blank" rel="noreferrer">获取 hub4com</a>
+              <a href="https://mobaxterm.mobatek.net/download.html" target="_blank" rel="noreferrer">获取 MobaXterm</a>
+              <a href="https://nodejs.org/en/download" target="_blank" rel="noreferrer">获取 Node.js</a>
+            </div>
+          </div>
+
+          <div class="workspace-grid">
+            <div class="card">
+              <div class="card-head">
+                <h2 class="card-title">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 3v3m0 12v3M3 12h3m12 0h3M5.6 5.6l2.1 2.1m8.6 8.6 2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/></svg>
+                  终端 AI 幽灵补全
+                </h2>
+                <span id="ai-state-tag" class="tag">未启用</span>
+              </div>
+              <p class="card-sub">在 MobaXterm 终端输入命令时以灰色字显示实时预测，按方向右键 <kbd>→</kbd> 补全（绝不自动回车）。支持 OpenAI 兼容接口（DeepSeek / OpenAI / 本地 Ollama）。</p>
+
+              <label class="check-toggle">
+                <input id="ai-enabled" type="checkbox">
+                <span>启用终端灰色幽灵补全</span>
+              </label>
+
+              <div class="field">
+                <label for="ai-base-url">API Base URL <span class="label-hint">例 https://api.deepseek.com/v1</span></label>
+                <input id="ai-base-url" class="mono" placeholder="https://api.openai.com/v1">
+              </div>
+
+              <div class="fields-2 field">
+                <div>
+                  <label for="ai-model">Model</label>
+                  <input id="ai-model" class="mono" placeholder="deepseek-chat / gpt-4o-mini">
+                </div>
+                <div>
+                  <label for="ai-api-key">API Key <span id="ai-key-hint" class="label-hint">可选（Ollama 可空）</span></label>
+                  <input id="ai-api-key" type="password" class="mono" placeholder="sk-...">
+                </div>
+              </div>
+
+              <div class="history-actions" style="margin-top:10px">
+                <button type="button" id="ai-save" class="primary sm">保存 AI 设置</button>
+                <button type="button" id="ai-test" class="sm">测试连通性</button>
+                <button type="button" id="ai-clear-key" class="sm danger">清除密钥</button>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <h2 class="card-title">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 9h8M8 13h5"/></svg>
+                  Agent 接入（Skill 为主 · 可选 MCP）
+                </h2>
+                <span class="tag ok">Skill 兼容</span>
+              </div>
+              <p class="card-sub">现有 <strong>bench-relay Skill</strong> 可直接沿用本地会话套接字（<code>sessions/COMx.json</code>）；若需接入仅支持标准 MCP 的客户端，可复制下方配置：</p>
+
+              <div class="field">
+                <label for="mcp-config-json">标准 MCP 客户端配置 (stdio)</label>
+                <textarea id="mcp-config-json" class="mono" rows="7" readonly></textarea>
+              </div>
+
+              <div class="history-actions">
+                <button type="button" id="copy-mcp-config" class="sm">复制 MCP 配置</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+
+<!-- In-app confirmation modal -->
+<div id="confirm-modal" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+  <div class="modal-card">
+    <h3 id="confirm-title">授权助手写入串口</h3>
+    <p id="confirm-text" class="meta" style="font-size:12.5px;color:var(--text-2)"></p>
+    <ul class="modal-list">
+      <li>已连接的共享客户端或助手将能够向该串口发送指令字节。</li>
+      <li>您的键盘输入始终处于可用状态，按 <kbd>Ctrl + G</kbd> 可随时立即收回写权限。</li>
+      <li>串口断开重连或重新打开会话后，权限将自动重置为“只读”。</li>
+    </ul>
+    <div class="modal-actions">
+      <button type="button" id="confirm-cancel">取消（保持只读）</button>
+      <button type="button" id="confirm-ok" class="primary sm">确认允许读写</button>
+    </div>
+  </div>
+</div>
+
 <script>
-const token='__TOKEN__',com=document.getElementById('com'),baud=document.getElementById('baud'),status=document.getElementById('status'),openButton=document.getElementById('open'),hub=document.getElementById('hub'),moba=document.getElementById('moba'),launchmode=document.getElementById('launchmode'),bookmark=document.getElementById('bookmark');
-let initialized=false,availablePorts=[],editingId=null,permissionState=null,defaultMode="readonly",connectionAttempt=null;
-async function api(url,method='GET',data){const response=await fetch(url,{method,headers:{'X-BenchRelay-Token':token,'Content-Type':'application/json'},body:data?JSON.stringify(data):undefined});const result=await response.json();if(!response.ok)throw Error(result.error||'操作失败');return result}
-function message(text,error=false){status.textContent=text;status.classList.toggle('error',error)}
-async function refresh(){try{const result=await api('/api/status'),selected=com.value;availablePorts=result.devices;com.replaceChildren();for(const port of result.devices)com.add(new Option(port,port));if(result.devices.includes(selected))com.value=selected;if(!initialized){hub.value=result.hub;moba.value=result.moba;defaultMode=result.defaultMode;document.getElementById('default-mode').value=defaultMode;initialized=true}openButton.disabled=!result.devices.length;if(!result.hub||!result.moba)message('缺少组件，请展开“组件设置”。',true);else if(!result.devices.length)message('等待串口设备接入。');await loadHistory();await refreshPermission();}catch(e){message(e.message,true)}}
-async function openConnection(data){
- const result=await api('/api/open','POST',data);
- if(availablePorts.includes(data.com))com.value=data.com;
- connectionAttempt={port:data.com,id:result.launchId};setConnection('busy','正在连接');monitorConnection(data.com,result.launchId);
- if(result.defaultMode==='readwrite')offerInitialWrite(data.com,result.launchId);
- message(result.historySaved?'已请求打开，请确认会话状态。':'已提交打开请求，但历史记录保存失败。',!result.historySaved);
- await loadHistory();
-}
-async function loadHistory(){
- const {history}=await api('/api/history'),container=document.getElementById('history-list');container.replaceChildren();
- if(!history.length){const p=document.createElement('p');p.textContent='连接后会自动显示在这里。';container.append(p);return}
- for(const entry of history){
-  const item=document.createElement('div');item.className='history-item';
-  const title=document.createElement('strong');title.textContent=entry.com+' · '+entry.baud;
-  const detail=document.createElement('small');detail.textContent=(entry.mode==='bookmark'?'保存会话：'+entry.bookmark:'直接打开')+(availablePorts.includes(entry.com)?'':' · 当前未检测到串口');
-  const actions=document.createElement('div');actions.className='history-actions';
-  const connect=document.createElement('button');connect.textContent='一键连接';connect.disabled=!availablePorts.includes(entry.com);
-  connect.onclick=async()=>{connect.disabled=true;try{await openConnection(entry)}catch(e){message(e.message,true)}finally{connect.disabled=false}};
-  const edit=document.createElement('button');edit.className='remove';edit.textContent='编辑';
-  edit.onclick=()=>{editingId=entry.id;document.getElementById('history-editor').hidden=false;document.getElementById('edit-com').value=entry.com;document.getElementById('edit-baud').value=String(entry.baud);document.getElementById('edit-mode').value=entry.mode;document.getElementById('edit-bookmark').value=entry.bookmark;updateEditorMode()};
-  const remove=document.createElement('button');remove.className='remove';remove.textContent='移除';
-  remove.onclick=async()=>{remove.disabled=true;try{await api('/api/history/delete','POST',{id:entry.id});await loadHistory()}catch(e){message(e.message,true);remove.disabled=false}};
-  actions.append(connect,edit,remove);item.append(title,detail,actions);container.append(item);
- }
-}
-function setConnection(kind,text){const badge=document.getElementById('connection-state');badge.className='badge '+kind;badge.textContent=text}
-async function monitorConnection(port,id){
- for(let attempt=0;attempt<30;attempt++){
-  await new Promise(resolve=>setTimeout(resolve,1000));
-  if(!connectionAttempt||connectionAttempt.id!==id||com.value!==port)return;
-  try{const state=await getPermission(port);if(state.launchId===id&&state.connected){connectionAttempt=null;setConnection('connected','桥已连接');message(port+' 桥已连接。');return}}catch{}
- }
- if(connectionAttempt&&connectionAttempt.id===id&&com.value===port){connectionAttempt=null;setConnection('failed','连接未确认');message('未确认连接，请检查 MobaXterm 和串口。',true)}
-}
-function displayPermission(state){
- permissionState=state;
- if(!connectionAttempt)setConnection(state&&state.connected?'connected':'',state&&state.connected?'桥已连接':'未连接');
- const label=document.getElementById('permission-status'),ro=document.getElementById('perm-readonly'),rw=document.getElementById('perm-readwrite');
- label.textContent=!state?'当前会话不可控或尚未连接':!state.connected?'会话等待连接 · 只读':state.mode==='readwrite'?'当前会话：读写':'当前会话：只读';
- ro.disabled=!state||!state.connected;rw.disabled=!state||!state.connected;
- ro.classList.toggle('active-mode',!!state&&state.connected&&state.mode==='readonly');
- rw.classList.toggle('active-mode',!!state&&state.connected&&state.mode==='readwrite');
-}
-async function getPermission(port){return api('/api/permission?com='+encodeURIComponent(port))}
-async function refreshPermission(){
- const port=com.value;if(!port){displayPermission(null);return}
- try{const state=await getPermission(port);if(com.value===port)displayPermission(state)}catch{if(com.value===port)displayPermission(null)}
-}
-com.onchange=()=>{connectionAttempt=null;displayPermission(null);refreshPermission()};
-async function changePermission(mode){
- const port=com.value,seen=permissionState;if(!seen||!seen.connected)return;
- if(mode==='readwrite'&&!confirm('允许助手写入 '+port+'？操作仍需逐条授权。'))return;
- try{const state=await api('/api/permission','POST',{com:port,mode,launchId:seen.launchId,generation:seen.generation});if(com.value===port)displayPermission(state);message('权限已更新。')}catch(e){message(e.message,true);await refreshPermission()}
-}
-document.getElementById('perm-readonly').onclick=()=>changePermission('readonly');
-document.getElementById('perm-readwrite').onclick=()=>changePermission('readwrite');
-document.getElementById('save-default').onclick=async()=>{try{const data=await api('/api/preference','POST',{defaultMode:document.getElementById('default-mode').value});defaultMode=data.defaultMode;message('偏好已保存。')}catch(e){message(e.message,true)}};
-async function offerInitialWrite(port,id){
- for(let attempt=0;attempt<30;attempt++){
-  await new Promise(resolve=>setTimeout(resolve,1000));if(com.value!==port)return;
-  let seen;try{seen=await getPermission(port)}catch{continue}
-  if(seen.launchId!==id||!seen.connected)continue;
-  if(seen.mode!=='readonly')return;
-  displayPermission(seen);
-  if(!confirm('允许助手写入 '+port+'？操作仍需逐条授权。'))return;
-  try{const state=await api('/api/permission','POST',{com:port,mode:'readwrite',launchId:seen.launchId,generation:seen.generation});if(com.value===port)displayPermission(state);message('权限已更新。')}catch(e){message(e.message,true);await refreshPermission()}
-  return;
- }
-}
-function updateEditorMode(){document.getElementById('edit-bookmark-wrap').hidden=document.getElementById('edit-mode').value!=='bookmark'}
-document.getElementById('edit-mode').onchange=updateEditorMode;
-document.getElementById('edit-cancel').onclick=()=>{editingId=null;document.getElementById('history-editor').hidden=true};
-document.getElementById('edit-save').onclick=async()=>{
- const save=document.getElementById('edit-save');save.disabled=true;
- try{await api('/api/history/edit','POST',{id:editingId,com:document.getElementById('edit-com').value,baud:document.getElementById('edit-baud').value,mode:document.getElementById('edit-mode').value,bookmark:document.getElementById('edit-bookmark').value});editingId=null;document.getElementById('history-editor').hidden=true;await loadHistory();message('连接设置已保存，未打开连接。')}catch(e){message(e.message,true)}finally{save.disabled=false}
+const token = '__TOKEN__';
+const com = document.getElementById('com');
+const baud = document.getElementById('baud');
+const baudCustom = document.getElementById('baud-custom');
+const status = document.getElementById('status');
+const openButton = document.getElementById('open');
+const hub = document.getElementById('hub');
+const moba = document.getElementById('moba');
+const launchmode = document.getElementById('launchmode');
+const bookmark = document.getElementById('bookmark');
+
+let initialized = false;
+let availablePorts = [];
+let deviceDetailsMap = new Map();
+let editingId = null;
+let permissionState = null;
+let defaultMode = 'readonly';
+let connectionAttempts = Object.create(null);
+let statusTimer = null;
+let confirmResolver = null;
+let currentView = 'workspace';
+
+const VIEW_META = {
+  workspace: ['连接你的串口设备', '选择物理串口并在 MobaXterm 中打开独占共享桥梁，助手默认只读。'],
+  sessions: ['活跃串口桥梁监视', '管理所有正在运行的 COM 桥梁会话、共享客户端与读写授权状态。'],
+  history: ['最近连接记录', '快速一键复连常用设备，或编辑已保存的连接参数。'],
+  settings: ['环境与组件设置', '检查 Node.js、hub4com 与 MobaXterm 依赖路径并配置本机路径。']
 };
-launchmode.onchange=async()=>{document.getElementById('bookmark-options').hidden=launchmode.value!=='bookmark';if(launchmode.value==='bookmark'){try{document.getElementById('bookmark-command').value=(await api('/api/bookmark-setup')).command}catch(e){message(e.message,true)}}};
-document.getElementById('cancel-pending').onclick=async()=>{try{await api('/api/bookmark-cancel','POST',{});message('已清除尚未启动的请求。')}catch(e){message(e.message,true)}};
-openButton.onclick=async()=>{openButton.disabled=true;try{await openConnection({com:com.value,baud:baud.value,mode:launchmode.value,bookmark:bookmark.value})}catch(e){message(e.message,true)}finally{openButton.disabled=false}};
-document.getElementById('save').onclick=async()=>{try{await api('/api/settings','POST',{hub:hub.value.trim(),moba:moba.value.trim()});message('组件路径已保存。');initialized=false;await refresh()}catch(e){message(e.message,true)}};
-refresh();setInterval(refresh,6000);setInterval(refreshPermission,1000);
-</script></body></html>
+
+function applyTheme(theme) {
+  const dark = theme === 'dark';
+  if (typeof document.documentElement?.setAttribute === 'function') {
+    document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+  }
+  const label = document.getElementById('theme-label');
+  const icon = document.getElementById('theme-icon');
+  if (label) label.textContent = dark ? '深色界面' : '浅色界面';
+  if (icon && 'innerHTML' in icon) {
+    icon.innerHTML = dark
+      ? '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>'
+      : '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41"/>';
+  }
+}
+
+const injectedTheme = document.documentElement?.getAttribute?.('data-theme');
+applyTheme(injectedTheme === 'dark' ? 'dark' : 'light');
+
+const themeBtn = document.getElementById('theme-toggle');
+if (themeBtn) {
+  themeBtn.onclick = async () => {
+    const isDark = document.documentElement?.getAttribute?.('data-theme') === 'dark';
+    const nextTheme = isDark ? 'light' : 'dark';
+    applyTheme(nextTheme);
+    try { await api('/api/preference', 'POST', { theme: nextTheme }); } catch {}
+  };
+}
+
+function updateNavRail() {
+  const rail = document.getElementById('nav-indicator');
+  if (!rail || typeof document.querySelector !== 'function') return;
+  const activeBtn = document.querySelector('.nav-btn.active');
+  if (!activeBtn) { rail.style.opacity = '0'; return; }
+  rail.style.opacity = '1';
+  rail.style.height = activeBtn.offsetHeight + 'px';
+  rail.style.transform = 'translateY(' + activeBtn.offsetTop + 'px)';
+}
+
+function switchView(name) {
+  currentView = name;
+  if (typeof document.querySelectorAll === 'function') {
+    for (const btn of document.querySelectorAll('.nav-btn')) {
+      btn.classList.toggle('active', btn.dataset.nav === name);
+    }
+    for (const sec of document.querySelectorAll('.view')) {
+      const show = sec.id === 'view-' + name;
+      sec.hidden = !show;
+      sec.classList.toggle('entering', show);
+    }
+  }
+  updateNavRail();
+  const meta = VIEW_META[name] || VIEW_META.workspace;
+  const h = document.getElementById('view-heading');
+  const d = document.getElementById('view-desc');
+  if (h) h.textContent = meta[0];
+  if (d) d.textContent = meta[1];
+  if (name === 'sessions') refreshSessions();
+}
+
+if (typeof document.querySelectorAll === 'function') {
+  for (const btn of document.querySelectorAll('.nav-btn')) {
+    btn.onclick = () => switchView(btn.dataset.nav);
+  }
+}
+if (typeof requestAnimationFrame === 'function') {
+  requestAnimationFrame(updateNavRail);
+}
+
+const envPill = document.getElementById('env-pill');
+if (envPill) envPill.onclick = () => switchView('settings');
+const gotoHistoryQuick = document.getElementById('goto-history-quick');
+if (gotoHistoryQuick) gotoHistoryQuick.onclick = () => switchView('history');
+
+async function api(url, method = 'GET', data) {
+  const response = await fetch(url, {
+    method,
+    headers: { 'X-BenchRelay-Token': token, 'Content-Type': 'application/json' },
+    body: data ? JSON.stringify(data) : undefined
+  });
+  const text = await response.text();
+  let result = {};
+  try { result = text ? JSON.parse(text) : {}; } catch {}
+  if (!response.ok) throw Error(result.error || ('操作失败 (' + response.status + ')'));
+  return result;
+}
+
+function message(text, error = false, sticky = false) {
+  clearTimeout(statusTimer);
+  status.textContent = text;
+  status.classList.toggle('error', error);
+  if (text && !sticky) {
+    statusTimer = setTimeout(() => {
+      if (status.textContent === text) {
+        status.textContent = '';
+        status.classList.toggle('error', false);
+      }
+    }, error ? 8000 : 4500);
+  }
+}
+
+function effectiveBaud() {
+  if (baud.value === 'custom') return baudCustom ? baudCustom.value.trim() : '';
+  return baud.value;
+}
+
+function syncBaudUi(val) {
+  const text = String(val);
+  let hasPreset = false;
+  if (baud.options) {
+    for (const opt of baud.options) {
+      if (opt.value === text && opt.value !== 'custom') { hasPreset = true; break; }
+    }
+  }
+  const wrap = document.getElementById('baud-custom-wrap');
+  if (hasPreset || !baud.options?.length) {
+    baud.value = text;
+    if (wrap) wrap.hidden = true;
+  } else {
+    baud.value = 'custom';
+    if (wrap) wrap.hidden = false;
+    if (baudCustom) baudCustom.value = text;
+  }
+}
+
+baud.onchange = () => {
+  const wrap = document.getElementById('baud-custom-wrap');
+  if (wrap) wrap.hidden = baud.value !== 'custom';
+};
+
+function requestWriteConfirm(port) {
+  const modal = document.getElementById('confirm-modal');
+  if (!modal || typeof confirmResolver === 'function' || typeof window === 'undefined' && typeof modal.setAttribute !== 'function') {
+    return Promise.resolve(confirm('允许助手写入 ' + port + '？操作仍需逐条授权。'));
+  }
+  const txt = document.getElementById('confirm-text');
+  if (txt) txt.textContent = '您正在将 ' + port + ' 的共享访问权限切换为“允许读写”。请确认当前设备处于安全可控状态：';
+  modal.hidden = false;
+  return new Promise(resolve => {
+    confirmResolver = ok => {
+      confirmResolver = null;
+      modal.hidden = true;
+      resolve(ok);
+    };
+  });
+}
+
+const confirmOk = document.getElementById('confirm-ok');
+const confirmCancel = document.getElementById('confirm-cancel');
+if (confirmOk) confirmOk.onclick = () => confirmResolver && confirmResolver(true);
+if (confirmCancel) confirmCancel.onclick = () => confirmResolver && confirmResolver(false);
+if (typeof document.addEventListener === 'function') {
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && confirmResolver) confirmResolver(false);
+  });
+}
+
+function updatePendingUi(pending) {
+  const banner = document.getElementById('pending-banner');
+  if (banner) banner.hidden = !pending;
+}
+
+function updateDepDisplay(result) {
+  const nodeEl = document.getElementById('dep-node-state');
+  const hubEl = document.getElementById('dep-hub-state');
+  const mobaEl = document.getElementById('dep-moba-state');
+  if (nodeEl) nodeEl.textContent = result.nodeVersion ? '已就绪 · ' + result.nodeVersion : '未检测到';
+  if (hubEl) hubEl.textContent = result.hub ? (result.hubSource === 'custom' ? '自定义 · ' : '自动识别 · ') + result.hub : '缺失：请点击浏览或安装 hub4com';
+  if (mobaEl) mobaEl.textContent = result.moba ? (result.mobaSource === 'custom' ? '自定义 · ' : '自动识别 · ') + result.moba : '缺失：请点击浏览或安装 MobaXterm';
+
+  const ready = !!(result.hub && result.moba);
+  const dot = document.getElementById('nav-settings-dot');
+  if (dot) dot.hidden = ready;
+  if (envPill) {
+    envPill.className = 'pill clickable ' + (ready ? 'connected' : 'warn');
+    envPill.textContent = ready ? '环境就绪' : '缺少组件';
+  }
+}
+
+async function refresh() {
+  try {
+    const result = await api('/api/status');
+    const selected = com.value;
+    availablePorts = result.devices;
+    deviceDetailsMap = new Map((result.deviceDetails || []).map(d => [d.port, d]));
+
+    com.replaceChildren();
+    for (const port of result.devices) {
+      const info = deviceDetailsMap.get(port);
+      const alias = info?.alias ? `[${info.alias}] ` : '';
+      const hw = info && info.name && info.name !== '串行通信端口' ? ` — ${info.name}` : '';
+      const label = alias || hw ? `${port} ${alias}${hw}`.trim() : port;
+      com.add(new Option(label, port));
+    }
+    if (result.devices.includes(selected)) com.value = selected;
+
+    const aliasInput = document.getElementById('port-alias-input');
+    if (aliasInput && document.activeElement !== aliasInput) {
+      aliasInput.value = deviceDetailsMap.get(com.value)?.alias || '';
+    }
+
+    const portCountTag = document.getElementById('port-count-tag');
+    if (portCountTag) portCountTag.textContent = result.devices.length + ' 个在线端口';
+
+    if (!initialized) {
+      hub.value = result.hubConfigured ?? result.hub;
+      moba.value = result.mobaConfigured ?? result.moba;
+      defaultMode = result.defaultMode;
+      document.getElementById('default-mode').value = defaultMode;
+      if (result.theme) applyTheme(result.theme);
+      syncAiFields(result.ai);
+      syncMcpField(result.mcp);
+      initialized = true;
+    }
+
+    openButton.disabled = !result.devices.length;
+    updateDepDisplay(result);
+    updatePendingUi(!!result.pendingBookmark);
+
+    await Promise.all([loadHistory(), refreshPermission(), refreshSessions()]);
+  } catch (e) {
+    message(e.message, true);
+  }
+}
+
+async function openConnection(data) {
+  const result = await api('/api/open', 'POST', data);
+  if (availablePorts.includes(data.com)) com.value = data.com;
+  syncBaudUi(data.baud);
+  launchmode.value = data.mode || 'direct';
+  document.getElementById('bookmark-options').hidden = launchmode.value !== 'bookmark';
+  if (data.mode === 'bookmark' && data.bookmark) bookmark.value = data.bookmark;
+
+  connectionAttempts[data.com] = result.launchId;
+  if (com.value === data.com) setConnection('busy', '正在连接');
+  monitorConnection(data.com, result.launchId);
+  if (result.defaultMode === 'readwrite') offerInitialWrite(data.com, result.launchId);
+  message(result.historySaved ? '已向 MobaXterm 发送打开请求，正在确认桥接状态…' : '已提交打开请求，但历史记录保存失败。', !result.historySaved);
+  await loadHistory();
+}
+
+async function loadHistory() {
+  const { history } = await api('/api/history');
+  const container = document.getElementById('history-list');
+  const quick = document.getElementById('quick-history-list');
+  const countBadge = document.getElementById('nav-history-count');
+  if (countBadge) countBadge.textContent = String(history.length);
+  container.replaceChildren();
+  if (quick) quick.replaceChildren();
+  if (!history.length) {
+    const p = document.createElement('p');
+    p.className = 'empty-state';
+    p.textContent = '暂无连接记录，成功打开串口后将自动保存于此。';
+    container.append(p);
+    if (quick) {
+      const qp = document.createElement('div');
+      qp.className = 'empty-state';
+      qp.style.padding = '13px';
+      qp.textContent = '暂无历史记录，打开连接后可在此一键重连。';
+      quick.append(qp);
+    }
+    return;
+  }
+  if (quick) {
+    for (const entry of history.slice(0, 3)) {
+      const row = document.createElement('div');
+      row.className = 'shortcut-row';
+      const alias = deviceDetailsMap.get(entry.com)?.alias;
+      const left = document.createElement('span');
+      left.textContent = entry.com + (alias ? ' [' + alias + ']' : '') + ' · ' + entry.baud + (entry.mode === 'bookmark' ? ' (' + entry.bookmark + ')' : '');
+      const btn = document.createElement('button');
+      btn.className = 'sm';
+      btn.textContent = '连接';
+      btn.disabled = !availablePorts.includes(entry.com);
+      btn.onclick = async () => {
+        btn.disabled = true;
+        try { await openConnection(entry); }
+        catch (e) { message(e.message, true); }
+        finally { btn.disabled = !availablePorts.includes(entry.com); }
+      };
+      row.append(left, btn);
+      quick.append(row);
+    }
+  }
+  for (const entry of history) {
+    const item = document.createElement('div');
+    item.className = 'history-item';
+    const title = document.createElement('strong');
+    const alias = deviceDetailsMap.get(entry.com)?.alias;
+    title.textContent = entry.com + (alias ? ' [' + alias + ']' : '') + ' · ' + entry.baud;
+    const online = availablePorts.includes(entry.com);
+    const hw = deviceDetailsMap.get(entry.com)?.name;
+    const detail = document.createElement('small');
+    detail.textContent = (entry.mode === 'bookmark' ? '保存会话：' + entry.bookmark : '直接打开') +
+      (hw ? ' · ' + hw : '') +
+      (online ? '' : ' · 当前未检测到串口');
+    const actions = document.createElement('div');
+    actions.className = 'history-actions';
+
+    const connect = document.createElement('button');
+    connect.className = 'primary sm';
+    connect.textContent = '一键连接';
+    connect.disabled = !online;
+    connect.onclick = async () => {
+      connect.disabled = true;
+      try { await openConnection(entry); }
+      catch (e) { message(e.message, true); }
+      finally { connect.disabled = !availablePorts.includes(entry.com); }
+    };
+
+    const edit = document.createElement('button');
+    edit.className = 'remove sm';
+    edit.textContent = '编辑';
+    edit.onclick = () => {
+      editingId = entry.id;
+      document.getElementById('history-editor').hidden = false;
+      document.getElementById('edit-com').value = entry.com;
+      document.getElementById('edit-baud').value = String(entry.baud);
+      document.getElementById('edit-mode').value = entry.mode;
+      document.getElementById('edit-bookmark').value = entry.bookmark;
+      updateEditorMode();
+      if (currentView !== 'history') switchView('history');
+    };
+
+    const remove = document.createElement('button');
+    remove.className = 'remove danger sm';
+    remove.textContent = '移除';
+    remove.onclick = async () => {
+      remove.disabled = true;
+      try {
+        await api('/api/history/delete', 'POST', { id: entry.id });
+        await loadHistory();
+      } catch (e) {
+        message(e.message, true);
+        remove.disabled = false;
+      }
+    };
+
+    actions.append(connect, edit, remove);
+    item.append(title, detail, actions);
+    container.append(item);
+  }
+}
+
+async function refreshSessions() {
+  const listEl = document.getElementById('sessions-list');
+  const badge = document.getElementById('nav-sessions-count');
+  if (!listEl) return;
+  try {
+    const { sessions } = await api('/api/sessions');
+    if (badge) badge.textContent = String(sessions.length);
+    listEl.replaceChildren();
+    if (!sessions.length) {
+      const empty = document.createElement('div');
+      empty.className = 'empty-state';
+      empty.textContent = '当前没有运行中的串口桥接会话。在“连接工作台”打开设备后，会在此实时显示。';
+      listEl.append(empty);
+      return;
+    }
+    for (const s of sessions) {
+      const card = document.createElement('div');
+      card.className = 'session-card';
+
+      const top = document.createElement('div');
+      top.className = 'session-top';
+      const title = document.createElement('span');
+      title.className = 'session-port';
+      const alias = deviceDetailsMap.get(s.com)?.alias;
+      title.textContent = s.com + (alias ? ' [' + alias + ']' : '') + ' · ' + (s.baud || '-') + ' bps';
+      const modeTag = document.createElement('span');
+      modeTag.className = 'tag ' + (!s.connected ? 'err' : s.mode === 'readwrite' ? 'warn' : 'ok');
+      modeTag.textContent = !s.connected ? '等待串口' : s.mode === 'readwrite' ? '读写已授权' : '只读保护';
+      top.append(title, modeTag);
+
+      const meta = document.createElement('div');
+      meta.className = 'session-meta';
+      const hw = deviceDetailsMap.get(s.com)?.name;
+      meta.textContent = (hw ? hw + ' · ' : '') +
+        (s.launchMode === 'bookmark' ? '保存会话' : '直接会话') +
+        ' · 共享客户端: ' + (s.watchers || 0) +
+        (s.lastError ? ' · 诊断: ' + s.lastError : '');
+
+      const actions = document.createElement('div');
+      actions.className = 'session-actions';
+
+      const toggleBtn = document.createElement('button');
+      toggleBtn.className = 'sm';
+      toggleBtn.disabled = !s.connected;
+      toggleBtn.textContent = s.mode === 'readwrite' ? '切回只读' : '授权读写';
+      toggleBtn.onclick = async () => {
+        const nextMode = s.mode === 'readwrite' ? 'readonly' : 'readwrite';
+        if (nextMode === 'readwrite' && !(await requestWriteConfirm(s.com))) return;
+        try {
+          await api('/api/permission', 'POST', { com: s.com, mode: nextMode, launchId: s.launchId, generation: s.generation });
+          message(s.com + ' 权限已更新。');
+          await Promise.all([refreshSessions(), refreshPermission()]);
+        } catch (e) {
+          message(e.message, true);
+        }
+      };
+
+      const stopBtn = document.createElement('button');
+      stopBtn.className = 'sm danger';
+      stopBtn.textContent = '停止桥梁';
+      stopBtn.onclick = async () => {
+        stopBtn.disabled = true;
+        try {
+          await api('/api/session/stop', 'POST', { com: s.com, launchId: s.launchId });
+          message(s.com + ' 会话已安全停止。');
+          await Promise.all([refreshSessions(), refreshPermission()]);
+        } catch (e) {
+          message(e.message, true);
+          stopBtn.disabled = false;
+        }
+      };
+
+      actions.append(toggleBtn, stopBtn);
+      card.append(top, meta, actions);
+      listEl.append(card);
+    }
+  } catch {}
+}
+
+function setConnection(kind, text) {
+  const badge = document.getElementById('connection-state');
+  badge.className = 'pill ' + kind;
+  badge.textContent = text;
+}
+
+async function monitorConnection(port, id) {
+  for (let attempt = 0; attempt < 30; attempt++) {
+    await new Promise(resolve => setTimeout(resolve, 1000));
+    if (connectionAttempts[port] !== id) return;
+    try {
+      const state = await getPermission(port);
+      if (state.launchId === id && state.connected) {
+        delete connectionAttempts[port];
+        if (com.value === port) setConnection('connected', '桥已连接');
+        message(port + ' 桥已连接，助手当前处于只读保护。');
+        refreshSessions();
+        return;
+      }
+    } catch {}
+  }
+  if (connectionAttempts[port] === id) {
+    delete connectionAttempts[port];
+    if (com.value === port) setConnection('failed', '连接未确认');
+    message(port + ' 未在预期时间内确认连接，请检查 MobaXterm 与串口占用情况。', true);
+  }
+}
+
+function displayPermission(state) {
+  permissionState = state;
+  const port = com.value;
+  if (!connectionAttempts[port]) {
+    setConnection(state && state.connected ? 'connected' : '', state && state.connected ? '桥已连接' : '未连接');
+  }
+  const label = document.getElementById('permission-status');
+  const ro = document.getElementById('perm-readonly');
+  const rw = document.getElementById('perm-readwrite');
+  const thumb = document.getElementById('perm-thumb');
+  const watchersTag = document.getElementById('watchers-tag');
+
+  label.textContent = !state
+    ? '当前会话不可控或尚未连接'
+    : !state.connected
+      ? ('会话等待连接 · 只读' + (state.lastError ? '（' + state.lastError + '）' : ''))
+      : state.mode === 'readwrite'
+        ? '当前会话：读写（人工已授权）'
+        : '当前会话：只读';
+
+  if (watchersTag) watchersTag.textContent = (state?.watchers || 0) + ' 个共享客户端';
+  ro.disabled = !state || !state.connected;
+  rw.disabled = !state || !state.connected;
+  const isRo = !!state && state.connected && state.mode === 'readonly';
+  const isRw = !!state && state.connected && state.mode === 'readwrite';
+  ro.classList.toggle('active-mode', isRo);
+  rw.classList.toggle('active-mode', isRw);
+  if (thumb) thumb.className = 'perm-thumb' + (isRw ? ' rw' : isRo ? ' ro' : '');
+}
+
+async function getPermission(port) {
+  return api('/api/permission?com=' + encodeURIComponent(port));
+}
+
+async function refreshPermission() {
+  const port = com.value;
+  if (!port) { displayPermission(null); return; }
+  try {
+    const state = await getPermission(port);
+    if (com.value === port) displayPermission(state);
+  } catch {
+    if (com.value === port) displayPermission(null);
+  }
+}
+
+com.onchange = () => {
+  const aliasInput = document.getElementById('port-alias-input');
+  if (aliasInput) aliasInput.value = deviceDetailsMap.get(com.value)?.alias || '';
+  if (connectionAttempts[com.value]) {
+    setConnection('busy', '正在连接');
+  } else {
+    displayPermission(null);
+  }
+  refreshPermission();
+};
+
+function syncAiFields(ai) {
+  if (!ai) return;
+  const en = document.getElementById('ai-enabled');
+  const bu = document.getElementById('ai-base-url');
+  const md = document.getElementById('ai-model');
+  const ak = document.getElementById('ai-api-key');
+  const kh = document.getElementById('ai-key-hint');
+  const tag = document.getElementById('ai-state-tag');
+  if (en) en.checked = Boolean(ai.enabled);
+  if (bu) bu.value = ai.baseUrl || '';
+  if (md) md.value = ai.model || '';
+  if (ak) {
+    ak.value = '';
+    ak.placeholder = ai.hasKey ? '已保存密钥（留空保持不变）' : 'sk-...';
+  }
+  if (kh) kh.textContent = ai.hasKey ? '已保存' : '可选（Ollama 可空）';
+  if (tag) {
+    tag.textContent = ai.enabled ? '已启用' : '未启用';
+    tag.className = 'tag ' + (ai.enabled ? 'ok' : '');
+  }
+}
+
+function syncMcpField(mcp) {
+  const box = document.getElementById('mcp-config-json');
+  if (!box || !mcp) return;
+  box.value = JSON.stringify({
+    mcpServers: {
+      benchrelay: {
+        command: mcp.nodeExe,
+        args: [mcp.scriptPath]
+      }
+    }
+  }, null, 2);
+}
+
+const toggleAliasBtn = document.getElementById('toggle-alias-btn');
+if (toggleAliasBtn) {
+  toggleAliasBtn.onclick = () => {
+    const row = document.getElementById('alias-editor-row');
+    const inp = document.getElementById('port-alias-input');
+    if (!row) return;
+    row.hidden = !row.hidden;
+    if (!row.hidden && inp) {
+      inp.value = deviceDetailsMap.get(com.value)?.alias || '';
+      inp.focus?.();
+    }
+  };
+}
+
+const saveAliasBtn = document.getElementById('save-port-alias');
+if (saveAliasBtn) {
+  saveAliasBtn.onclick = async () => {
+    const port = com.value;
+    const inp = document.getElementById('port-alias-input');
+    if (!port || !inp) return;
+    try {
+      await api('/api/aliases', 'POST', { com: port, alias: inp.value.trim() });
+      const row = document.getElementById('alias-editor-row');
+      if (row) row.hidden = true;
+      await refresh();
+      message(inp.value.trim() ? `${port} 设备别名已保存。` : `${port} 设备别名已清除。`);
+    } catch (e) {
+      message(e.message, true);
+    }
+  };
+}
+
+const aiSaveBtn = document.getElementById('ai-save');
+if (aiSaveBtn) {
+  aiSaveBtn.onclick = async () => {
+    aiSaveBtn.disabled = true;
+    try {
+      const res = await api('/api/ai/settings', 'POST', {
+        enabled: document.getElementById('ai-enabled').checked,
+        baseUrl: document.getElementById('ai-base-url').value.trim(),
+        model: document.getElementById('ai-model').value.trim(),
+        apiKey: document.getElementById('ai-api-key').value
+      });
+      syncAiFields(res.ai);
+      message('AI 幽灵补全配置已保存，已开启会话同步生效。');
+    } catch (e) {
+      message(e.message, true);
+    } finally {
+      aiSaveBtn.disabled = false;
+    }
+  };
+}
+
+const aiClearKeyBtn = document.getElementById('ai-clear-key');
+if (aiClearKeyBtn) {
+  aiClearKeyBtn.onclick = async () => {
+    try {
+      const res = await api('/api/ai/settings', 'POST', {
+        enabled: document.getElementById('ai-enabled').checked,
+        baseUrl: document.getElementById('ai-base-url').value.trim(),
+        model: document.getElementById('ai-model').value.trim(),
+        clearKey: true
+      });
+      syncAiFields(res.ai);
+      message('已清除保存的 API Key。');
+    } catch (e) {
+      message(e.message, true);
+    }
+  };
+}
+
+const aiTestBtn = document.getElementById('ai-test');
+if (aiTestBtn) {
+  aiTestBtn.onclick = async () => {
+    aiTestBtn.disabled = true;
+    aiTestBtn.textContent = '测试中...';
+    try {
+      const res = await api('/api/ai/test', 'POST', {
+        baseUrl: document.getElementById('ai-base-url').value.trim(),
+        model: document.getElementById('ai-model').value.trim(),
+        apiKey: document.getElementById('ai-api-key').value
+      });
+      message(`AI 接口连通成功（延迟 ${res.latencyMs}ms，返回: ${res.reply || 'ok'}）。`);
+    } catch (e) {
+      message(e.message, true);
+    } finally {
+      aiTestBtn.disabled = false;
+      aiTestBtn.textContent = '测试连通性';
+    }
+  };
+}
+
+const copyMcpBtn = document.getElementById('copy-mcp-config');
+if (copyMcpBtn) {
+  copyMcpBtn.onclick = async () => {
+    const box = document.getElementById('mcp-config-json');
+    if (!box || !box.value) return;
+    try {
+      await navigator.clipboard.writeText(box.value);
+      message('已复制 MCP 客户端配置 JSON。');
+    } catch {
+      box.select?.();
+      document.execCommand?.('copy');
+      message('已选中配置，请按 Ctrl+C 复制。');
+    }
+  };
+}
+
+async function changePermission(mode) {
+  const port = com.value;
+  const seen = permissionState;
+  if (!seen || !seen.connected) return;
+  if (mode === 'readwrite' && !(await requestWriteConfirm(port))) return;
+  try {
+    const state = await api('/api/permission', 'POST', {
+      com: port,
+      mode,
+      launchId: seen.launchId,
+      generation: seen.generation
+    });
+    if (com.value === port) displayPermission(state);
+    message(mode === 'readwrite' ? port + ' 已开启读写权限。' : port + ' 已恢复只读保护。');
+    refreshSessions();
+  } catch (e) {
+    message(e.message, true);
+    await refreshPermission();
+  }
+}
+
+document.getElementById('perm-readonly').onclick = () => changePermission('readonly');
+document.getElementById('perm-readwrite').onclick = () => changePermission('readwrite');
+
+document.getElementById('save-default').onclick = async () => {
+  try {
+    const data = await api('/api/preference', 'POST', { defaultMode: document.getElementById('default-mode').value });
+    defaultMode = data.defaultMode;
+    message('默认权限偏好已保存。');
+  } catch (e) {
+    message(e.message, true);
+  }
+};
+
+async function offerInitialWrite(port, id) {
+  for (let attempt = 0; attempt < 30; attempt++) {
+    await new Promise(resolve => setTimeout(resolve, 1000));
+    if (com.value !== port) return;
+    let seen;
+    try { seen = await getPermission(port); } catch { continue; }
+    if (seen.launchId !== id || !seen.connected) continue;
+    if (seen.mode !== 'readonly') return;
+    displayPermission(seen);
+    if (!(await requestWriteConfirm(port))) return;
+    try {
+      const state = await api('/api/permission', 'POST', {
+        com: port,
+        mode: 'readwrite',
+        launchId: seen.launchId,
+        generation: seen.generation
+      });
+      if (com.value === port) displayPermission(state);
+      message(port + ' 读写权限已开启。');
+      refreshSessions();
+    } catch (e) {
+      message(e.message, true);
+      await refreshPermission();
+    }
+    return;
+  }
+}
+
+function updateEditorMode() {
+  document.getElementById('edit-bookmark-wrap').hidden = document.getElementById('edit-mode').value !== 'bookmark';
+}
+document.getElementById('edit-mode').onchange = updateEditorMode;
+document.getElementById('edit-cancel').onclick = () => {
+  editingId = null;
+  document.getElementById('history-editor').hidden = true;
+};
+
+document.getElementById('edit-save').onclick = async () => {
+  const save = document.getElementById('edit-save');
+  save.disabled = true;
+  try {
+    await api('/api/history/edit', 'POST', {
+      id: editingId,
+      com: document.getElementById('edit-com').value,
+      baud: document.getElementById('edit-baud').value,
+      mode: document.getElementById('edit-mode').value,
+      bookmark: document.getElementById('edit-bookmark').value
+    });
+    editingId = null;
+    document.getElementById('history-editor').hidden = true;
+    await loadHistory();
+    message('连接设置已保存，未打开连接。');
+  } catch (e) {
+    message(e.message, true);
+  } finally {
+    save.disabled = false;
+  }
+};
+
+launchmode.onchange = async () => {
+  const isBookmark = launchmode.value === 'bookmark';
+  document.getElementById('bookmark-options').hidden = !isBookmark;
+  if (isBookmark) {
+    try {
+      const setup = await api('/api/bookmark-setup');
+      document.getElementById('bookmark-command').value = setup.command;
+      updatePendingUi(!!setup.pending);
+    } catch (e) {
+      message(e.message, true);
+    }
+  }
+};
+
+const copyBookmarkBtn = document.getElementById('copy-bookmark-cmd');
+if (copyBookmarkBtn) {
+  copyBookmarkBtn.onclick = async () => {
+    const val = document.getElementById('bookmark-command').value;
+    if (!val) return;
+    try {
+      await navigator.clipboard.writeText(val);
+      message('已复制 MobaXterm 会话脚本命令。');
+    } catch {
+      const el = document.getElementById('bookmark-command');
+      el.select?.();
+      document.execCommand?.('copy');
+      message('已选中命令，请按 Ctrl+C 复制。');
+    }
+  };
+}
+
+async function cancelPendingRequest() {
+  try {
+    await api('/api/bookmark-cancel', 'POST', {});
+    updatePendingUi(false);
+    message('已清除尚未启动的请求。');
+  } catch (e) {
+    message(e.message, true);
+  }
+}
+
+document.getElementById('cancel-pending').onclick = cancelPendingRequest;
+const bannerCancel = document.getElementById('banner-cancel-pending');
+if (bannerCancel) bannerCancel.onclick = cancelPendingRequest;
+
+openButton.onclick = async () => {
+  openButton.disabled = true;
+  try {
+    await openConnection({
+      com: com.value,
+      baud: effectiveBaud(),
+      mode: launchmode.value,
+      bookmark: bookmark.value
+    });
+  } catch (e) {
+    message(e.message, true);
+  } finally {
+    openButton.disabled = !availablePorts.length;
+  }
+};
+
+async function pickExe(target, inputEl) {
+  try {
+    const res = await api('/api/browse', 'POST', { target });
+    if (!res.cancelled && res.path) {
+      inputEl.value = res.path;
+      message('已选择路径，点击“保存组件路径”即可生效。');
+    }
+  } catch (e) {
+    message(e.message, true);
+  }
+}
+
+const browseHub = document.getElementById('browse-hub');
+const browseMoba = document.getElementById('browse-moba');
+if (browseHub) browseHub.onclick = () => pickExe('hub', hub);
+if (browseMoba) browseMoba.onclick = () => pickExe('moba', moba);
+
+document.getElementById('save').onclick = async () => {
+  try {
+    await api('/api/settings', 'POST', { hub: hub.value.trim(), moba: moba.value.trim() });
+    message('组件路径已保存。');
+    initialized = false;
+    await refresh();
+  } catch (e) {
+    message(e.message, true);
+  }
+};
+
+const refreshPortsBtn = document.getElementById('refresh-ports');
+if (refreshPortsBtn) {
+  refreshPortsBtn.onclick = async () => {
+    const ico = document.getElementById('refresh-icon');
+    if (ico) {
+      ico.style.transition = 'transform 0.45s cubic-bezier(0.22, 1.08, 0.36, 1)';
+      ico.style.transform = 'rotate(360deg)';
+      setTimeout(() => { ico.style.transition = 'none'; ico.style.transform = 'rotate(0deg)'; }, 460);
+    }
+    await refresh();
+    message('已刷新串口与组件状态。');
+  };
+}
+const rescanDepsBtn = document.getElementById('rescan-deps');
+if (rescanDepsBtn) rescanDepsBtn.onclick = async () => { initialized = false; await refresh(); message('组件检测完成。'); };
+const refreshSessionsBtn = document.getElementById('refresh-sessions');
+if (refreshSessionsBtn) refreshSessionsBtn.onclick = () => refreshSessions();
+
+refresh();
+setInterval(refresh, 6000);
+setInterval(refreshPermission, 1000);
+</script>
+</body>
+</html>

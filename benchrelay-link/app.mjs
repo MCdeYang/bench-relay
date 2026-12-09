@@ -3,216 +3,766 @@ import net from 'node:net';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import {execFile,spawn} from 'node:child_process';
-import {promisify} from 'node:util';
-import {fileURLToPath} from 'node:url';
-const execute=promisify(execFile);
-const dir=path.dirname(fileURLToPath(import.meta.url));
-const local=process.env.LOCALAPPDATA;
-if(!local)throw Error('LOCALAPPDATA is not set');
-const configDir=path.join(local,'BenchRelayClean');
-const configFile=path.join(configDir,'settings.json');
-const token=crypto.randomBytes(24).toString('hex');
-const historyFile=path.join(configDir,'history.json');
-let historyQueue=Promise.resolve();
-async function readHistory(){
- try{
-  const value=JSON.parse(await fs.readFile(historyFile,'utf8'));
-  if(!Array.isArray(value)||value.length>30)throw Error('Invalid history file');
-  return value.map(entry=>{
-   if(!entry||!/^[-a-f0-9]{24}$/.test(entry.id)||!/^COM[1-9]\d{0,3}$/.test(entry.com)||Number(entry.com.slice(3))>4096||!Number.isInteger(entry.baud)||entry.baud<1||entry.baud>4000000||!['direct','bookmark'].includes(entry.mode)||typeof entry.bookmark!=='string'||entry.bookmark.length>120||/[\x00-\x1f]/.test(entry.bookmark)||(entry.mode==='bookmark'&&!entry.bookmark.trim()))throw Error('Invalid history entry');
-   return {id:entry.id,com:entry.com,baud:entry.baud,mode:entry.mode,bookmark:entry.mode==='bookmark'?entry.bookmark:''};
+import { execFile, spawn } from 'node:child_process';
+import { promisify } from 'node:util';
+import { fileURLToPath } from 'node:url';
+
+const execute = promisify(execFile);
+const dir = path.dirname(fileURLToPath(import.meta.url));
+const local = process.env.LOCALAPPDATA;
+if (!local) throw Error('LOCALAPPDATA is not set');
+const configDir = path.join(local, 'BenchRelayClean');
+const configFile = path.join(configDir, 'settings.json');
+const token = crypto.randomBytes(24).toString('hex');
+const historyFile = path.join(configDir, 'history.json');
+let historyQueue = Promise.resolve();
+
+async function readHistory() {
+  try {
+    const value = JSON.parse(await fs.readFile(historyFile, 'utf8'));
+    if (!Array.isArray(value) || value.length > 30) throw Error('Invalid history file');
+    return value.map(entry => {
+      if (
+        !entry ||
+        !/^[-a-f0-9]{24}$/.test(entry.id) ||
+        !/^COM[1-9]\d{0,3}$/.test(entry.com) ||
+        Number(entry.com.slice(3)) > 4096 ||
+        !Number.isInteger(entry.baud) ||
+        entry.baud < 1 ||
+        entry.baud > 4000000 ||
+        !['direct', 'bookmark'].includes(entry.mode) ||
+        typeof entry.bookmark !== 'string' ||
+        entry.bookmark.length > 120 ||
+        /[\x00-\x1f]/.test(entry.bookmark) ||
+        (entry.mode === 'bookmark' && !entry.bookmark.trim())
+      ) {
+        throw Error('Invalid history entry');
+      }
+      return {
+        id: entry.id,
+        com: entry.com,
+        baud: entry.baud,
+        mode: entry.mode,
+        bookmark: entry.mode === 'bookmark' ? entry.bookmark : ''
+      };
+    });
+  } catch (e) {
+    if (e.code === 'ENOENT') return [];
+    throw Error('Connection history cannot be read.');
+  }
+}
+
+function updateHistory(change) {
+  const work = historyQueue.then(async () => {
+    const items = await readHistory();
+    const next = change(items);
+    await fs.mkdir(configDir, { recursive: true });
+    const tmp = `${historyFile}.${crypto.randomBytes(8).toString('hex')}.tmp`;
+    try {
+      await fs.writeFile(tmp, JSON.stringify(next), { mode: 0o600, flag: 'wx' });
+      await fs.rename(tmp, historyFile);
+    } finally {
+      await fs.unlink(tmp).catch(() => {});
+    }
   });
- }catch(e){if(e.code==='ENOENT')return [];throw Error('Connection history cannot be read.');}
-}
-function updateHistory(change){
- const work=historyQueue.then(async()=>{
-  const items=await readHistory(),next=change(items);
-  await fs.mkdir(configDir,{recursive:true});const tmp=historyFile+'.'+crypto.randomBytes(8).toString('hex')+'.tmp';
-  try{await fs.writeFile(tmp,JSON.stringify(next),{mode:0o600,flag:'wx'});await fs.rename(tmp,historyFile);}finally{await fs.unlink(tmp).catch(()=>{});}
- });
- historyQueue=work.catch(()=>{});return work;
-}
-async function remember(data){
- await updateHistory(items=>{
-  const bookmark=data.mode==='bookmark'?data.bookmark.trim():'';
-  const found=items.find(x=>x.com===data.com&&x.baud===data.baud&&x.mode===data.mode&&x.bookmark===bookmark);
-  const entry={id:found?.id||crypto.randomBytes(12).toString('hex'),com:data.com,baud:data.baud,mode:data.mode,bookmark};
-  return [entry,...items.filter(x=>x.id!==entry.id)].slice(0,30);
- });
+  historyQueue = work.catch(() => {});
+  return work;
 }
 
-let config={};
-try{config=JSON.parse(await fs.readFile(configFile,'utf8'));}catch{}
-const present=async p=>{try{return (await fs.stat(p)).isFile();}catch{return false;}};
-async function first(paths){for(const p of paths)if(p&&await present(p))return p;return null;}
-async function findHub(){
- return first([config.hub,
-  path.join(local,'Programs','hub4com','hub4com.exe'),
-  path.join(process.env.ProgramFiles||'C:\\Program Files','com0com','hub4com.exe'),
-  path.join(process.env['ProgramFiles(x86)']||'C:\\Program Files (x86)','com0com','hub4com.exe'),
-  path.join(process.env.USERPROFILE||'','Serial','BenchRelay-Serial','hub4com.exe')]);
+async function remember(data) {
+  await updateHistory(items => {
+    const bookmark = data.mode === 'bookmark' ? data.bookmark.trim() : '';
+    const found = items.find(x => x.com === data.com && x.baud === data.baud && x.mode === data.mode && x.bookmark === bookmark);
+    const entry = {
+      id: found?.id || crypto.randomBytes(12).toString('hex'),
+      com: data.com,
+      baud: data.baud,
+      mode: data.mode,
+      bookmark
+    };
+    return [entry, ...items.filter(x => x.id !== entry.id)].slice(0, 30);
+  });
 }
-async function findMoba(){
- if(config.moba&&await present(config.moba))return config.moba;
- try{
-  const script="Get-Process -Name 'MobaXterm*' -ErrorAction SilentlyContinue | ForEach-Object { try { $_.Path } catch {} }";
-  const {stdout}=await execute('powershell.exe',['-NoProfile','-NonInteractive','-Command',script],{windowsHide:true,timeout:5000});
-  const running=stdout.split(/\r?\n/).map(v=>v.trim()).filter(v=>/MobaXterm[^\\/]*\.exe$/i.test(v));
-  const candidate=await first(running);if(candidate)return candidate;
- }catch{}
- return first([
-  path.join(process.env.ProgramFiles||'C:\\Program Files','Mobatek','MobaXterm','MobaXterm.exe'),
-  path.join(process.env['ProgramFiles(x86)']||'C:\\Program Files (x86)','Mobatek','MobaXterm','MobaXterm.exe')]);
-}
-async function ports(){
- try{
-  const {stdout}=await execute('reg.exe',['query','HKLM\\HARDWARE\\DEVICEMAP\\SERIALCOMM'],{windowsHide:true,timeout:4000});
-  return [...new Set([...stdout.matchAll(/REG_SZ\s+(COM[1-9]\d{0,3})\b/gi)].map(m=>m[1].toUpperCase()))].sort((a,b)=>Number(a.slice(3))-Number(b.slice(3)));
- }catch{return [];}
-}
-function quote(value){return "'"+value.replaceAll("'","'\\''")+"'";}
-function unixPath(value){
- if(process.platform!=='win32'&&process.env.BENCHRELAY_TEST_URL&&path.isAbsolute(value))return value;
- if(!/^[A-Za-z]:[\\/]/.test(value))throw Error('A local drive path is required');
- return '/drives/'+value[0].toLowerCase()+value.slice(2).replaceAll('\\','/');
-}
-async function bookmarkSetup(){
- const scripts=path.join(configDir,'scripts');await fs.mkdir(scripts,{recursive:true});
- const dispatcher=path.join(scripts,'bookmark-dispatch.sh'),pending=path.join(scripts,'bookmark-pending.sh');
- const sh="#!/bin/bash\npending="+quote(unixPath(pending))+"\nclaimed=\"$pending.$$.run\"\nif ! mv -- \"$pending\" \"$claimed\"; then echo 'No pending BenchRelay connection.'; exit 1; fi\nexec bash \"$claimed\"\n";
- await fs.writeFile(dispatcher,sh,{mode:0o600});
- return {command:'bash '+quote(unixPath(dispatcher)),pending};
-}
-async function launch(com,baud,mode,bookmark,launchId){
- if(!(await ports()).includes(com))throw Error('The serial device is no longer available.');
- const [hub,moba]=await Promise.all([findHub(),findMoba()]);
- if(!hub||!moba)throw Error('Required software is missing. Check the setup section.');
- const scripts=path.join(configDir,'scripts');await fs.mkdir(scripts,{recursive:true});
- let file;
- if(mode==='bookmark'){
-  if(typeof bookmark!=='string'||!bookmark.trim()||bookmark.length>120||/[\x00-\x1f]/.test(bookmark))throw Error('Enter the exact top-level custom shell script session name.');
-  ({pending:file}=await bookmarkSetup());
- }else if(mode==='direct')file=path.join(scripts,crypto.randomBytes(10).toString('hex')+'.sh');
- else throw Error('Invalid launch mode.');
- const cmd=[process.execPath,path.join(dir,'session.mjs'),com,String(baud),hub,launchId].map((v,i)=>i===0?quote(unixPath(v)):quote(v.replaceAll('\\','/'))).join(' ');
- const script="#!/bin/bash\nsaved=$(stty -g) || exit 1\ntrap 'stty \"$saved\"; rm -f -- \"$0\"' EXIT\nprintf '\\033]0;BenchRelay "+com+"\\007'\nstty raw -echo || exit 1\n"+cmd+"\n";
- try{await fs.writeFile(file,script,{mode:0o600,flag:'wx'});}catch(e){if(e.code==='EEXIST')throw Error('A saved-session request is pending. Start the bookmark or cancel the pending request.');throw e;}
- const args=mode==='bookmark'?['-bookmark',bookmark.trim()]:['-newtab','bash '+quote(unixPath(file))];
- const child=spawn(moba,args,{detached:true,stdio:'ignore'});
- try{await new Promise((resolve,reject)=>{child.once('spawn',resolve);child.once('error',reject);});}catch(e){await fs.unlink(file).catch(()=>{});throw e;}
- child.unref();
-}
-async function sessionControl(com,request){
- if(!/^COM[1-9]\d{0,3}$/.test(com)||Number(com.slice(3))>4096)throw Error('Invalid COM port.');
- let record;
- try{record=JSON.parse(await fs.readFile(path.join(configDir,'sessions',com+'.json'),'utf8'));}catch{throw Error('No controllable session for this port.');}
- if(!Number.isInteger(record.controlPort)||record.controlPort<1||record.controlPort>65535||!/^[a-f0-9]{64}$/.test(record.controlSecret||''))throw Error('Session does not support permission control.');
- return await new Promise((resolve,reject)=>{
-  const socket=net.connect(record.controlPort,'127.0.0.1');let body='',done=false;
-  function finish(err,result){if(done)return;done=true;socket.destroy();err?reject(err):resolve(result)}
-  socket.setTimeout(1500,()=>finish(Error('Session is not responding.')));
-  socket.on('error',()=>finish(Error('Session is not responding.')));
-  socket.on('connect',()=>socket.write(JSON.stringify({...request,secret:record.controlSecret})+'\n'));
-  socket.on('data',chunk=>{body+=chunk;if(body.length>2048)return finish(Error('Invalid session response.'));if(body.includes('\n')){try{const data=JSON.parse(body.slice(0,body.indexOf('\n')));if(!data.ok)return finish(Error(data.error||'Permission change failed.'));finish(null,data)}catch{finish(Error('Invalid session response.'))}}});
-  socket.on('close',()=>finish(Error('Session is not responding.')));
- });
-}
-async function saveConfig(next){
- await fs.mkdir(configDir,{recursive:true});const tmp=configFile+'.'+crypto.randomBytes(8).toString('hex');
- try{await fs.writeFile(tmp,JSON.stringify(next),{mode:0o600,flag:'wx'});await fs.rename(tmp,configFile);config=next;}finally{await fs.unlink(tmp).catch(()=>{});}
-}
-const page=await fs.readFile(path.join(dir,'interface.html'),'utf8');
-let lastAccess=Date.now();
-const server=http.createServer(async(req,res)=>{
- try{
-  const url=new URL(req.url,'http://127.0.0.1');
-  if(req.headers.host!=='127.0.0.1:'+server.address().port){res.writeHead(403).end();return;}
-  if(req.method==='GET'&&url.pathname==='/'&&url.searchParams.get('key')===token){
-   lastAccess=Date.now();res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'"});res.end(page.replace('__TOKEN__',token));return;
-  }
-  if(req.headers['x-benchrelay-token']!==token){res.writeHead(403).end();return;}
-  lastAccess=Date.now();
-  if(req.method==='GET'&&url.pathname==='/api/status'){
-   const [devices,hub,moba]=await Promise.all([ports(),findHub(),findMoba()]);
-   res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(JSON.stringify({devices,hub:hub||'',moba:moba||'',defaultMode:config.defaultMode==='readwrite'?'readwrite':'readonly'}));return;
-  }
-  if(req.method==='GET'&&url.pathname==='/api/permission'){
-   const com=String(url.searchParams.get('com')||'').toUpperCase();
-   const state=await sessionControl(com,{action:'status'});res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(JSON.stringify(state));return;
-  }
-  if(req.method==='POST'&&url.pathname==='/api/permission'){
-   let body='';for await(const chunk of req){body+=chunk;if(body.length>2048)throw Error('Request too large');}
-   const data=JSON.parse(body),com=String(data.com||'').toUpperCase();
-   const state=await sessionControl(com,{action:'set',mode:data.mode,launchId:data.launchId,generation:data.generation});
-   res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(JSON.stringify(state));return;
-  }
-  if(req.method==='POST'&&url.pathname==='/api/preference'){
-   let body='';for await(const chunk of req){body+=chunk;if(body.length>2048)throw Error('Request too large');}
-   const {defaultMode}=JSON.parse(body);if(!['readonly','readwrite'].includes(defaultMode))throw Error('Invalid default mode.');
-   await saveConfig({...config,defaultMode});
-   res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify({ok:true,defaultMode}));return;
-  }
-  if(req.method==='GET'&&url.pathname==='/api/history'){
-   await historyQueue;const history=await readHistory();
-   res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(JSON.stringify({history}));return;
-  }
-  if(req.method==='POST'&&url.pathname==='/api/history/edit'){
-   let body='';for await(const chunk of req){body+=chunk;if(body.length>2048)throw Error('Request too large');}
-   const data=JSON.parse(body),id=data.id,com=String(data.com||'').trim().toUpperCase(),baud=Number(data.baud),mode=data.mode;
-   if(typeof id!=='string'||!/^[a-f0-9]{24}$/.test(id)||!/^COM[1-9]\d{0,3}$/.test(com)||Number(com.slice(3))>4096||!Number.isInteger(baud)||baud<1||baud>4000000||!['direct','bookmark'].includes(mode))throw Error('Check the port, baud rate and connection mode.');
-   const bookmark=mode==='bookmark'&&typeof data.bookmark==='string'?data.bookmark.trim():'';
-   if(mode==='bookmark'&&(!bookmark||bookmark.length>120||/[\x00-\x1f]/.test(bookmark)))throw Error('Enter the exact top-level saved session name.');
-   await updateHistory(items=>{
-    if(!items.some(x=>x.id===id))throw Error('This history entry no longer exists.');
-    if(items.some(x=>x.id!==id&&x.com===com&&x.baud===baud&&x.mode===mode&&x.bookmark===bookmark))throw Error('Another history entry already has these settings.');
-    return items.map(x=>x.id===id?{id,com,baud,mode,bookmark}:x);
-   });
-   res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify({ok:true}));return;
-  }
-  if(req.method==='POST'&&url.pathname==='/api/history/delete'){
-   let body='';for await(const chunk of req){body+=chunk;if(body.length>2048)throw Error('Request too large');}
-   const {id}=JSON.parse(body);if(typeof id!=='string'||!/^[-a-f0-9]{24}$/.test(id))throw Error('Invalid history entry.');
-   await updateHistory(items=>items.filter(x=>x.id!==id));
-   res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify({ok:true}));return;
-  }
-  if(req.method==='GET'&&url.pathname==='/api/bookmark-setup'){
-   const {command}=await bookmarkSetup();res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify({command}));return;
-  }
-  if(req.method==='POST'&&url.pathname==='/api/bookmark-cancel'){
-   const {pending}=await bookmarkSetup();await fs.unlink(pending).catch(e=>{if(e.code!=='ENOENT')throw e;});
-   res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify({ok:true}));return;
-  }
-  if(req.method==='POST'&&url.pathname==='/api/settings'){
-   let body='';for await(const chunk of req){body+=chunk;if(body.length>8192)throw Error('Request too large');}
-   const data=JSON.parse(body);
-   for(const key of ['hub','moba']){
-    if(typeof data[key]!=='string')throw Error('Invalid path.');
-    const expected=key==='hub'?/hub4com\.exe$/i:/MobaXterm[^\\/]*\.exe$/i;
-    if(data[key]&&(!path.isAbsolute(data[key])||!expected.test(data[key])||!await present(data[key])))throw Error('Check the '+key+' executable path.');
-   }
-   await saveConfig({...config,hub:data.hub,moba:data.moba});
-   res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify({ok:true}));return;
-  }
-  if(req.method==='POST'&&url.pathname==='/api/open'){
-   let body='';for await(const chunk of req){body+=chunk;if(body.length>2048)throw Error('Request too large');}
-   const data=JSON.parse(body),com=String(data.com||'').toUpperCase(),baud=Number(data.baud);
-   if(!/^COM[1-9]\d{0,3}$/.test(com)||Number(com.slice(3))>4096||!Number.isInteger(baud)||baud<1||baud>4000000)throw Error('Invalid port or baud rate.');
-   const mode=data.mode||'direct',bookmark=mode==='bookmark'?data.bookmark:'';
-   const launchId=crypto.randomBytes(16).toString('hex');
-   await launch(com,baud,mode,bookmark,launchId);
-   let historySaved=true;try{await remember({com,baud,mode,bookmark});}catch{historySaved=false;}
-   res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify({ok:true,historySaved,launchId,defaultMode:config.defaultMode==='readwrite'?'readwrite':'readonly'}));return;
-  }
-  res.writeHead(404).end();
- }catch(err){res.writeHead(400,{'Content-Type':'application/json'}).end(JSON.stringify({error:err.message}));}
-});
-server.listen(0,'127.0.0.1',()=>{
- const url='http://127.0.0.1:'+server.address().port+'/?key='+token;
- if(process.env.BENCHRELAY_TEST_READY_FILE){fs.writeFile(process.env.BENCHRELAY_TEST_READY_FILE,url).catch(()=>{});return;}
- if(process.env.BENCHRELAY_TEST_URL){process.stdout.write(url+'\n');return;}
- const opener=spawn('rundll32.exe',['url.dll,FileProtocolHandler',url],{detached:true,stdio:'ignore',windowsHide:true});
- opener.on('error',()=>{});opener.unref();
-});
-setInterval(()=>{if(Date.now()-lastAccess>30000)server.close(()=>process.exit());},5000).unref();
 
+let config = {};
+try { config = JSON.parse(await fs.readFile(configFile, 'utf8')); } catch {}
+
+const present = async p => {
+  try { return (await fs.stat(p)).isFile(); }
+  catch { return false; }
+};
+
+async function first(paths) {
+  for (const p of paths) if (p && await present(p)) return p;
+  return null;
+}
+
+async function findInPath(exeName) {
+  const pathEnv = process.env.PATH || '';
+  for (const dirEntry of pathEnv.split(path.delimiter)) {
+    if (!dirEntry) continue;
+    const candidate = path.join(dirEntry, exeName);
+    if (await present(candidate)) return candidate;
+  }
+  return null;
+}
+
+async function findPortableMoba(dirs) {
+  for (const d of dirs) {
+    if (!d) continue;
+    try {
+      const entries = await fs.readdir(d);
+      const match = entries.find(name => /^MobaXterm[^\\/]*\.exe$/i.test(name));
+      if (match) {
+        const full = path.join(d, match);
+        if (await present(full)) return full;
+      }
+    } catch {}
+  }
+  return null;
+}
+
+async function findHub() {
+  if (config.hub && await present(config.hub)) {
+    return { path: config.hub, source: 'custom' };
+  }
+  const userProfile = process.env.USERPROFILE || '';
+  const programFiles = process.env.ProgramFiles || 'C:\\Program Files';
+  const programFiles86 = process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)';
+  const programData = process.env.ProgramData || 'C:\\ProgramData';
+  const detected = await first([
+    path.join(local, 'Programs', 'hub4com', 'hub4com.exe'),
+    path.join(programFiles, 'com0com', 'hub4com.exe'),
+    path.join(programFiles86, 'com0com', 'hub4com.exe'),
+    path.join(userProfile, 'Serial', 'BenchRelay-Serial', 'hub4com.exe'),
+    path.join(userProfile, 'scoop', 'apps', 'hub4com', 'current', 'hub4com.exe'),
+    path.join(programData, 'chocolatey', 'bin', 'hub4com.exe')
+  ]) || await findInPath('hub4com.exe');
+  if (detected) return { path: detected, source: 'auto' };
+  return { path: '', source: 'missing' };
+}
+
+async function findMoba() {
+  if (config.moba && await present(config.moba)) {
+    return { path: config.moba, source: 'custom' };
+  }
+  try {
+    const script = "Get-Process -Name 'MobaXterm*' -ErrorAction SilentlyContinue | ForEach-Object { try { $_.Path } catch {} }";
+    const { stdout } = await execute('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { windowsHide: true, timeout: 4000 });
+    const running = stdout.split(/\r?\n/).map(v => v.trim()).filter(v => /MobaXterm[^\\/]*\.exe$/i.test(v));
+    const candidate = await first(running);
+    if (candidate) return { path: candidate, source: 'auto' };
+  } catch {}
+
+  const userProfile = process.env.USERPROFILE || '';
+  const programFiles = process.env.ProgramFiles || 'C:\\Program Files';
+  const programFiles86 = process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)';
+  const detected = await first([
+    path.join(programFiles, 'Mobatek', 'MobaXterm', 'MobaXterm.exe'),
+    path.join(programFiles86, 'Mobatek', 'MobaXterm', 'MobaXterm.exe'),
+    path.join(local, 'Programs', 'Mobatek', 'MobaXterm', 'MobaXterm.exe'),
+    path.join(userProfile, 'scoop', 'apps', 'mobaxterm', 'current', 'MobaXterm.exe')
+  ]) || await findInPath('MobaXterm.exe') || await findPortableMoba([
+    path.join(local, 'Programs', 'MobaXterm'),
+    path.join(userProfile, 'Desktop'),
+    path.join(userProfile, 'Downloads')
+  ]);
+  if (detected) return { path: detected, source: 'auto' };
+  return { path: '', source: 'missing' };
+}
+
+let cachedPnpNames = { at: 0, map: new Map() };
+async function getPortDescriptions(devicePorts) {
+  if (process.platform !== 'win32' || !devicePorts.length) return new Map();
+  if (Date.now() - cachedPnpNames.at < 5000 && cachedPnpNames.map.size > 0) {
+    return cachedPnpNames.map;
+  }
+  const map = new Map();
+  try {
+    const ps = [
+      "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8;",
+      "Get-CimInstance -ClassName Win32_PnPEntity -Filter \"Name LIKE '%(COM%'\" -ErrorAction SilentlyContinue |",
+      "ForEach-Object { if ($_.Name -match '\\((COM[1-9]\\d{0,3})\\)') { \"$($Matches[1])`t$($_.Name)`t$($_.Manufacturer)\" } }"
+    ].join(' ');
+    const { stdout } = await execute('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { windowsHide: true, timeout: 3000 });
+    for (const line of stdout.split(/\r?\n/)) {
+      const parts = line.trim().split('\t');
+      if (parts[0] && /^COM[1-9]\d{0,3}$/i.test(parts[0])) {
+        const port = parts[0].toUpperCase();
+        const rawName = (parts[1] || '').replace(/\s*\(COM\d+\)\s*$/i, '').trim();
+        const manufacturer = (parts[2] || '').trim();
+        map.set(port, { name: rawName || port, manufacturer });
+      }
+    }
+    cachedPnpNames = { at: Date.now(), map };
+  } catch {}
+  return map;
+}
+
+async function ports(includeDetails = false) {
+  let list = [];
+  try {
+    const { stdout } = await execute('reg.exe', ['query', 'HKLM\\HARDWARE\\DEVICEMAP\\SERIALCOMM'], { windowsHide: true, timeout: 4000 });
+    list = [...new Set([...stdout.matchAll(/REG_SZ\s+(COM[1-9]\d{0,3})\b/gi)].map(m => m[1].toUpperCase()))]
+      .sort((a, b) => Number(a.slice(3)) - Number(b.slice(3)));
+  } catch {
+    list = [];
+  }
+  if (!includeDetails) return list;
+  const descMap = await getPortDescriptions(list);
+  const details = list.map(port => {
+    const info = descMap.get(port);
+    const aliases = config.aliases && typeof config.aliases === 'object' ? config.aliases : {};
+    return {
+      port,
+      name: info?.name || '串行通信端口',
+      manufacturer: info?.manufacturer || '',
+      alias: aliases[port] || ''
+    };
+  });
+  return { list, details };
+}
+
+function quote(value) {
+  return "'" + value.replaceAll("'", "'\\''") + "'";
+}
+
+function unixPath(value) {
+  if (process.platform !== 'win32' && process.env.BENCHRELAY_TEST_URL && path.isAbsolute(value)) return value;
+  if (!/^[A-Za-z]:[\\/]/.test(value)) throw Error('A local drive path is required');
+  return '/drives/' + value[0].toLowerCase() + value.slice(2).replaceAll('\\', '/');
+}
+
+async function bookmarkSetup() {
+  const scripts = path.join(configDir, 'scripts');
+  await fs.mkdir(scripts, { recursive: true });
+  const dispatcher = path.join(scripts, 'bookmark-dispatch.sh');
+  const pending = path.join(scripts, 'bookmark-pending.sh');
+  const sh = [
+    '#!/bin/bash',
+    'pending=' + quote(unixPath(pending)),
+    'claimed="$pending.$$.run"',
+    'if ! mv -- "$pending" "$claimed"; then echo \'No pending BenchRelay connection.\'; exit 1; fi',
+    'exec bash "$claimed"',
+    ''
+  ].join('\n');
+  await fs.writeFile(dispatcher, sh, { mode: 0o600 });
+  return { command: 'bash ' + quote(unixPath(dispatcher)), pending };
+}
+
+async function isPendingBookmark() {
+  return present(path.join(configDir, 'scripts', 'bookmark-pending.sh'));
+}
+
+async function launch(com, baud, mode, bookmark, launchId) {
+  if (!(await ports()).includes(com)) throw Error('The serial device is no longer available.');
+  const [hubInfo, mobaInfo] = await Promise.all([findHub(), findMoba()]);
+  const hub = hubInfo.path;
+  const moba = mobaInfo.path;
+  if (!hub || !moba) throw Error('Required software is missing. Check the setup section.');
+  const scripts = path.join(configDir, 'scripts');
+  await fs.mkdir(scripts, { recursive: true });
+  let file;
+  if (mode === 'bookmark') {
+    if (typeof bookmark !== 'string' || !bookmark.trim() || bookmark.length > 120 || /[\x00-\x1f]/.test(bookmark)) {
+      throw Error('Enter the exact top-level custom shell script session name.');
+    }
+    ({ pending: file } = await bookmarkSetup());
+  } else if (mode === 'direct') {
+    file = path.join(scripts, `${crypto.randomBytes(10).toString('hex')}.sh`);
+  } else {
+    throw Error('Invalid launch mode.');
+  }
+
+  const cmd = [process.execPath, path.join(dir, 'session.mjs'), com, String(baud), hub, launchId, mode]
+    .map((v, i) => (i === 0 ? quote(unixPath(v)) : quote(v.replaceAll('\\', '/'))))
+    .join(' ');
+  const script = [
+    '#!/bin/bash',
+    'saved=$(stty -g) || exit 1',
+    'trap \'stty "$saved" 2>/dev/null; rm -f -- "$0"\' EXIT',
+    `printf '\\033]0;BenchRelay ${com} (${baud})\\007'`,
+    'stty raw -echo || exit 1',
+    cmd,
+    'rc=$?',
+    'if [ "$rc" -ne 0 ]; then stty "$saved" 2>/dev/null; printf \'\\r\\n[BenchRelay] Session exited (%s). Press Enter to close...\\r\\n\' "$rc"; read -r _; fi',
+    ''
+  ].join('\n');
+  try {
+    await fs.writeFile(file, script, { mode: 0o600, flag: 'wx' });
+  } catch (e) {
+    if (e.code === 'EEXIST') {
+      throw Error('A saved-session request is pending. Start the bookmark or cancel the pending request.');
+    }
+    throw e;
+  }
+
+  const args = mode === 'bookmark'
+    ? ['-bookmark', bookmark.trim()]
+    : ['-newtab', 'bash ' + quote(unixPath(file))];
+  const child = spawn(moba, args, { detached: true, stdio: 'ignore' });
+  try {
+    await new Promise((resolve, reject) => {
+      child.once('spawn', resolve);
+      child.once('error', reject);
+    });
+  } catch (e) {
+    await fs.unlink(file).catch(() => {});
+    throw e;
+  }
+  child.unref();
+}
+
+function isProcessAlive(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return e.code === 'EPERM';
+  }
+}
+
+async function sessionControl(com, request, timeoutMs = 1500) {
+  if (!/^COM[1-9]\d{0,3}$/.test(com) || Number(com.slice(3)) > 4096) throw Error('Invalid COM port.');
+  const file = path.join(configDir, 'sessions', `${com}.json`);
+  let record;
+  try { record = JSON.parse(await fs.readFile(file, 'utf8')); }
+  catch { throw Error('No controllable session for this port.'); }
+  if (!Number.isInteger(record.controlPort) || record.controlPort < 1 || record.controlPort > 65535 || !/^[a-f0-9]{64}$/.test(record.controlSecret || '')) {
+    throw Error('Session does not support permission control.');
+  }
+  try {
+    return await new Promise((resolve, reject) => {
+      const socket = net.connect(record.controlPort, '127.0.0.1');
+      let body = '', done = false;
+      function finish(err, result) {
+        if (done) return;
+        done = true;
+        socket.destroy();
+        err ? reject(err) : resolve(result);
+      }
+      socket.setTimeout(timeoutMs, () => finish(Error('Session is not responding.')));
+      socket.on('error', err => {
+        const error = Error('Session is not responding.');
+        error.code = err.code;
+        finish(error);
+      });
+      socket.on('connect', () => socket.write(JSON.stringify({ ...request, secret: record.controlSecret }) + '\n'));
+      socket.on('data', chunk => {
+        body += chunk;
+        if (body.length > 4096) return finish(Error('Invalid session response.'));
+        if (body.includes('\n')) {
+          try {
+            const data = JSON.parse(body.slice(0, body.indexOf('\n')));
+            if (!data.ok) return finish(Error(data.error || 'Permission change failed.'));
+            finish(null, data);
+          } catch {
+            finish(Error('Invalid session response.'));
+          }
+        }
+      });
+      socket.on('close', () => finish(Error('Session is not responding.')));
+    });
+  } catch (err) {
+    if (err.code === 'ECONNREFUSED' && record.pid && !isProcessAlive(record.pid)) {
+      await fs.unlink(file).catch(() => {});
+    }
+    throw err;
+  }
+}
+
+async function listActiveSessions() {
+  const sessDir = path.join(configDir, 'sessions');
+  let files = [];
+  try { files = await fs.readdir(sessDir); } catch { return []; }
+  const coms = files
+    .map(name => name.match(/^(COM[1-9]\d{0,3})\.json$/i)?.[1]?.toUpperCase())
+    .filter(Boolean)
+    .sort((a, b) => Number(a.slice(3)) - Number(b.slice(3)));
+  const results = await Promise.all(coms.map(async com => {
+    try {
+      const state = await sessionControl(com, { action: 'status' }, 450);
+      return { com, ...state };
+    } catch {
+      return null;
+    }
+  }));
+  return results.filter(Boolean);
+}
+
+async function browseExecutable(target) {
+  if (process.platform !== 'win32') throw Error('File browser is only available on Windows.');
+  const filter = target === 'hub'
+    ? 'hub4com.exe|hub4com.exe|可执行文件 (*.exe)|*.exe'
+    : 'MobaXterm (*.exe)|MobaXterm*.exe|可执行文件 (*.exe)|*.exe';
+  const title = target === 'hub' ? '选择 hub4com.exe' : '选择 MobaXterm.exe';
+  const script = [
+    'Add-Type -AssemblyName System.Windows.Forms;',
+    '$d = New-Object System.Windows.Forms.OpenFileDialog;',
+    `$d.Title = '${title}';`,
+    `$d.Filter = '${filter}';`,
+    '$d.CheckFileExists = $true;',
+    '$f = New-Object System.Windows.Forms.Form -Property @{ TopMost = $true };',
+    'if ($d.ShowDialog($f) -eq [System.Windows.Forms.DialogResult]::OK) { [Console]::OutputEncoding=[System.Text.Encoding]::UTF8; Write-Output $d.FileName }',
+    '$f.Dispose()'
+  ].join(' ');
+  const { stdout } = await execute('powershell.exe', ['-NoProfile', '-NonInteractive', '-STA', '-Command', script], { timeout: 120000 });
+  const selected = stdout.trim();
+  return selected ? { cancelled: false, path: selected } : { cancelled: true, path: '' };
+}
+
+async function saveConfig(next) {
+  await fs.mkdir(configDir, { recursive: true });
+  const tmp = `${configFile}.${crypto.randomBytes(8).toString('hex')}`;
+  try {
+    await fs.writeFile(tmp, JSON.stringify(next), { mode: 0o600, flag: 'wx' });
+    await fs.rename(tmp, configFile);
+    config = next;
+  } finally {
+    await fs.unlink(tmp).catch(() => {});
+  }
+}
+
+async function readJsonBody(req, limit = 2048) {
+  let body = '';
+  for await (const chunk of req) {
+    body += chunk;
+    if (body.length > limit) throw Error('Request too large');
+  }
+  return JSON.parse(body || '{}');
+}
+
+const page = await fs.readFile(path.join(dir, 'interface.html'), 'utf8');
+let lastAccess = Date.now();
+
+const server = http.createServer(async (req, res) => {
+  try {
+    const url = new URL(req.url, 'http://127.0.0.1');
+    if (req.headers.host !== `127.0.0.1:${server.address().port}`) {
+      res.writeHead(403).end();
+      return;
+    }
+    if (req.method === 'GET' && url.pathname === '/' && url.searchParams.get('key') === token) {
+      lastAccess = Date.now();
+      res.writeHead(200, {
+        'Content-Type': 'text/html; charset=utf-8',
+        'Cache-Control': 'no-store',
+        'Referrer-Policy': 'no-referrer',
+        'Content-Security-Policy': "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:"
+      });
+      res.end(
+        page
+          .replaceAll('__TOKEN__', token)
+          .replaceAll('__THEME__', config.theme === 'dark' ? 'dark' : 'light')
+      );
+      return;
+    }
+    if (req.headers['x-benchrelay-token'] !== token) {
+      res.writeHead(403).end();
+      return;
+    }
+    lastAccess = Date.now();
+
+    if (req.method === 'GET' && url.pathname === '/api/status') {
+      const [{ list: devices, details: deviceDetails }, hubInfo, mobaInfo, pendingBookmark] = await Promise.all([
+        ports(true),
+        findHub(),
+        findMoba(),
+        isPendingBookmark()
+      ]);
+      const stableMcp = path.join(configDir, 'mcp', 'benchrelay-mcp.mjs');
+      const mcpScript = (await present(stableMcp)) ? stableMcp : path.join(dir, 'mcp.mjs');
+      const aiCfg = config.ai && typeof config.ai === 'object' ? config.ai : {};
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify({
+        devices,
+        deviceDetails,
+        aliases: config.aliases && typeof config.aliases === 'object' ? config.aliases : {},
+        hub: hubInfo.path,
+        hubSource: hubInfo.source,
+        hubConfigured: config.hub || '',
+        moba: mobaInfo.path,
+        mobaSource: mobaInfo.source,
+        mobaConfigured: config.moba || '',
+        nodeVersion: process.version,
+        pendingBookmark,
+        defaultMode: config.defaultMode === 'readwrite' ? 'readwrite' : 'readonly',
+        theme: config.theme === 'dark' ? 'dark' : 'light',
+        ai: {
+          enabled: Boolean(aiCfg.enabled),
+          baseUrl: aiCfg.baseUrl || '',
+          model: aiCfg.model || '',
+          hasKey: Boolean(aiCfg.apiKey)
+        },
+        mcp: {
+          nodeExe: process.execPath,
+          scriptPath: mcpScript
+        }
+      }));
+      return;
+    }
+
+    if (req.method === 'GET' && url.pathname === '/api/sessions') {
+      const sessions = await listActiveSessions();
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify({ sessions }));
+      return;
+    }
+
+    if (req.method === 'GET' && url.pathname === '/api/permission') {
+      const com = String(url.searchParams.get('com') || '').toUpperCase();
+      const state = await sessionControl(com, { action: 'status' });
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify(state));
+      return;
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/permission') {
+      const data = await readJsonBody(req);
+      const com = String(data.com || '').toUpperCase();
+      const state = await sessionControl(com, {
+        action: 'set',
+        mode: data.mode,
+        launchId: data.launchId,
+        generation: data.generation
+      });
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify(state));
+      return;
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/session/stop') {
+      const data = await readJsonBody(req);
+      const com = String(data.com || '').toUpperCase();
+      const state = await sessionControl(com, { action: 'stop', launchId: data.launchId });
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify(state));
+      return;
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/preference') {
+      const body = await readJsonBody(req);
+      const next = { ...config };
+      if (body.defaultMode !== undefined) {
+        if (!['readonly', 'readwrite'].includes(body.defaultMode)) throw Error('Invalid default mode.');
+        next.defaultMode = body.defaultMode;
+      }
+      if (body.theme !== undefined) {
+        if (!['light', 'dark'].includes(body.theme)) throw Error('Invalid theme.');
+        next.theme = body.theme;
+      }
+      await saveConfig(next);
+      res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({
+        ok: true,
+        defaultMode: next.defaultMode === 'readwrite' ? 'readwrite' : 'readonly',
+        theme: next.theme === 'dark' ? 'dark' : 'light'
+      }));
+      return;
+    }
+
+    if (req.method === 'GET' && url.pathname === '/api/history') {
+      await historyQueue;
+      const history = await readHistory();
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify({ history }));
+      return;
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/history/edit') {
+      const data = await readJsonBody(req);
+      const id = data.id;
+      const com = String(data.com || '').trim().toUpperCase();
+      const baud = Number(data.baud);
+      const mode = data.mode;
+      if (
+        typeof id !== 'string' ||
+        !/^[a-f0-9]{24}$/.test(id) ||
+        !/^COM[1-9]\d{0,3}$/.test(com) ||
+        Number(com.slice(3)) > 4096 ||
+        !Number.isInteger(baud) ||
+        baud < 1 ||
+        baud > 4000000 ||
+        !['direct', 'bookmark'].includes(mode)
+      ) {
+        throw Error('Check the port, baud rate and connection mode.');
+      }
+      const bookmark = mode === 'bookmark' && typeof data.bookmark === 'string' ? data.bookmark.trim() : '';
+      if (mode === 'bookmark' && (!bookmark || bookmark.length > 120 || /[\x00-\x1f]/.test(bookmark))) {
+        throw Error('Enter the exact top-level saved session name.');
+      }
+      await updateHistory(items => {
+        if (!items.some(x => x.id === id)) throw Error('This history entry no longer exists.');
+        if (items.some(x => x.id !== id && x.com === com && x.baud === baud && x.mode === mode && x.bookmark === bookmark)) {
+          throw Error('Another history entry already has these settings.');
+        }
+        return items.map(x => (x.id === id ? { id, com, baud, mode, bookmark } : x));
+      });
+      res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ ok: true }));
+      return;
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/history/delete') {
+      const { id } = await readJsonBody(req);
+      if (typeof id !== 'string' || !/^[-a-f0-9]{24}$/.test(id)) throw Error('Invalid history entry.');
+      await updateHistory(items => items.filter(x => x.id !== id));
+      res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ ok: true }));
+      return;
+    }
+
+    if (req.method === 'GET' && url.pathname === '/api/bookmark-setup') {
+      const { command } = await bookmarkSetup();
+      const pending = await isPendingBookmark();
+      res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ command, pending }));
+      return;
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/bookmark-cancel') {
+      const { pending } = await bookmarkSetup();
+      await fs.unlink(pending).catch(e => { if (e.code !== 'ENOENT') throw e; });
+      res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ ok: true, pending: false }));
+      return;
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/browse') {
+      const data = await readJsonBody(req);
+      if (!['hub', 'moba'].includes(data.target)) throw Error('Invalid browse target.');
+      const result = await browseExecutable(data.target);
+      res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(result));
+      return;
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/settings') {
+      const data = await readJsonBody(req, 8192);
+      for (const key of ['hub', 'moba']) {
+        if (typeof data[key] !== 'string') throw Error('Invalid path.');
+        const expected = key === 'hub' ? /hub4com\.exe$/i : /MobaXterm[^\\/]*\.exe$/i;
+        if (data[key] && (!path.isAbsolute(data[key]) || !expected.test(data[key]) || !(await present(data[key])))) {
+          throw Error('Check the ' + key + ' executable path.');
+        }
+      }
+      await saveConfig({ ...config, hub: data.hub, moba: data.moba });
+      res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ ok: true }));
+      return;
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/aliases') {
+      const data = await readJsonBody(req, 2048);
+      const com = String(data.com || '').trim().toUpperCase();
+      if (!/^COM[1-9]\d{0,3}$/.test(com) || Number(com.slice(3)) > 4096) throw Error('Invalid COM port.');
+      const alias = String(data.alias || '').trim();
+      if (alias.length > 40 || /[\x00-\x1f]/.test(alias)) throw Error('别名长度不能超过 40 个字符且不可包含控制字符。');
+      const nextAliases = { ...(config.aliases && typeof config.aliases === 'object' ? config.aliases : {}) };
+      if (alias) nextAliases[com] = alias;
+      else delete nextAliases[com];
+      await saveConfig({ ...config, aliases: nextAliases });
+      res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ ok: true, aliases: nextAliases }));
+      return;
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/ai/settings') {
+      const data = await readJsonBody(req, 4096);
+      const enabled = Boolean(data.enabled);
+      const baseUrl = String(data.baseUrl || '').trim().replace(/\/+$/, '');
+      const model = String(data.model || '').trim();
+      if (baseUrl && !/^https?:\/\/.+/.test(baseUrl)) throw Error('API Base URL 必须以 http:// 或 https:// 开头。');
+      if (enabled && (!baseUrl || !model)) throw Error('启用 AI 幽灵补全时，请填写 Base URL 和 Model。');
+      const prevKey = config.ai?.apiKey || '';
+      const apiKey = data.clearKey ? '' : (typeof data.apiKey === 'string' && data.apiKey.trim() ? data.apiKey.trim() : prevKey);
+      await saveConfig({ ...config, ai: { enabled, baseUrl, apiKey, model } });
+      const active = await listActiveSessions();
+      await Promise.all(active.map(s => sessionControl(s.com, { action: 'reload-ai' }, 400).catch(() => {})));
+      res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({
+        ok: true,
+        ai: { enabled, baseUrl, model, hasKey: Boolean(apiKey) }
+      }));
+      return;
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/ai/test') {
+      const data = await readJsonBody(req, 4096);
+      const baseUrl = String(data.baseUrl || config.ai?.baseUrl || '').trim().replace(/\/+$/, '');
+      const model = String(data.model || config.ai?.model || '').trim();
+      const apiKey = (typeof data.apiKey === 'string' && data.apiKey.trim()) ? data.apiKey.trim() : (config.ai?.apiKey || '');
+      if (!/^https?:\/\/.+/.test(baseUrl) || !model) throw Error('请先填写有效的 Base URL 与 Model。');
+      const endpoint = baseUrl.endsWith('/chat/completions') ? baseUrl : `${baseUrl}/chat/completions`;
+      const ctrl = new AbortController();
+      const t = setTimeout(() => ctrl.abort(), 7000);
+      const t0 = Date.now();
+      try {
+        const headers = { 'Content-Type': 'application/json' };
+        if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
+        const r = await fetch(endpoint, {
+          method: 'POST',
+          headers,
+          signal: ctrl.signal,
+          body: JSON.stringify({
+            model,
+            temperature: 0,
+            max_tokens: 12,
+            messages: [{ role: 'user', content: 'Complete Linux command suffix for "logread -". Reply only "f".' }]
+          })
+        });
+        const bodyText = await r.text();
+        if (!r.ok) throw Error(`API 返回 ${r.status}: ${bodyText.slice(0, 140)}`);
+        const json = JSON.parse(bodyText);
+        const reply = String(json?.choices?.[0]?.message?.content || '').trim();
+        res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({
+          ok: true,
+          latencyMs: Date.now() - t0,
+          reply
+        }));
+      } catch (err) {
+        throw Error(err.name === 'AbortError' ? '连接 AI 接口超时（7s）。' : err.message);
+      } finally {
+        clearTimeout(t);
+      }
+      return;
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/open') {
+      const data = await readJsonBody(req);
+      const com = String(data.com || '').toUpperCase();
+      const baud = Number(data.baud);
+      if (!/^COM[1-9]\d{0,3}$/.test(com) || Number(com.slice(3)) > 4096 || !Number.isInteger(baud) || baud < 1 || baud > 4000000) {
+        throw Error('Invalid port or baud rate.');
+      }
+      const mode = data.mode || 'direct';
+      const bookmark = mode === 'bookmark' ? data.bookmark : '';
+      const launchId = crypto.randomBytes(16).toString('hex');
+      await launch(com, baud, mode, bookmark, launchId);
+      let historySaved = true;
+      try { await remember({ com, baud, mode, bookmark }); } catch { historySaved = false; }
+      res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({
+        ok: true,
+        historySaved,
+        launchId,
+        defaultMode: config.defaultMode === 'readwrite' ? 'readwrite' : 'readonly'
+      }));
+      return;
+    }
+
+    res.writeHead(404).end();
+  } catch (err) {
+    res.writeHead(400, { 'Content-Type': 'application/json' }).end(JSON.stringify({ error: err.message }));
+  }
+});
+
+server.listen(0, '127.0.0.1', () => {
+  const url = `http://127.0.0.1:${server.address().port}/?key=${token}`;
+  if (process.env.BENCHRELAY_TEST_READY_FILE) {
+    fs.writeFile(process.env.BENCHRELAY_TEST_READY_FILE, url).catch(() => {});
+    return;
+  }
+  if (process.env.BENCHRELAY_TEST_URL) {
+    process.stdout.write(url + '\n');
+    return;
+  }
+  const opener = spawn('rundll32.exe', ['url.dll,FileProtocolHandler', url], { detached: true, stdio: 'ignore', windowsHide: true });
+  opener.on('error', () => {});
+  opener.unref();
+});
+
+const parentPid = Number(process.env.BENCHRELAY_PARENT_PID || 0);
+const isManaged = process.env.BENCHRELAY_MANAGED === '1' && Number.isInteger(parentPid) && parentPid > 0;
+setInterval(() => {
+  if (isManaged) {
+    if (!isProcessAlive(parentPid)) server.close(() => process.exit());
+    return;
+  }
+  if (Date.now() - lastAccess > 120000) server.close(() => process.exit());
+}, 5000).unref();

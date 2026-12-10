@@ -210,6 +210,46 @@ function createIconSyso(icoBuffer) {
   return Buffer.concat([coffHeader, secHeader, rsrc, relocBuf, symTable]);
 }
 
+function writePlaintextAssetsGo(pkgDir, mainSrcPath, varName, files) {
+  let src = fs.readFileSync(mainSrcPath, 'utf8');
+  src = src.replace(/^\t"embed"\r?\n/m, '');
+  const embedRe = new RegExp(`^\\/\\/go:embed [^\\r\\n]+\\r?\\nvar ${varName} embed\\.FS`, 'm');
+  if (!embedRe.test(src)) throw Error(`Could not locate embed declaration for ${varName}`);
+  src = src.replace(embedRe, `// Plaintext assets embedded via assets_gen.go`);
+  fs.writeFileSync(mainSrcPath, src, 'utf8');
+
+  const entries = [];
+  for (const [name, filePath] of Object.entries(files)) {
+    const buf = fs.readFileSync(filePath);
+    if (buf.includes('%TSD-Header-')) {
+      throw Error(`Refusing to embed DLP-encrypted asset: ${name}`);
+    }
+    entries.push(`\t${JSON.stringify(name)}: ${JSON.stringify(buf.toString('base64'))},`);
+  }
+  const gen = `package main
+
+import (
+\t"encoding/base64"
+\t"errors"
+)
+
+type plainAssets map[string]string
+
+func (m plainAssets) ReadFile(name string) ([]byte, error) {
+\tb64, ok := m[name]
+\tif !ok {
+\t\treturn nil, errors.New("asset not found: " + name)
+\t}
+\treturn base64.StdEncoding.DecodeString(b64)
+}
+
+var ${varName} = plainAssets{
+${entries.join('\n')}
+}
+`;
+  fs.writeFileSync(path.join(pkgDir, 'assets_gen.go'), gen, 'utf8');
+}
+
 try {
   for (const name of ['go.mod', 'go.sum']) {
     fs.copyFileSync(path.join(root, name), path.join(work, name));
@@ -245,28 +285,35 @@ try {
   fs.mkdirSync(launcherPkg, { recursive: true });
   fs.mkdirSync(setupPkg, { recursive: true });
 
-  fs.copyFileSync(path.join(root, 'launcher.go'), path.join(launcherPkg, 'main.go'));
-  for (const asset of ['app.mjs', 'session.mjs', 'coordinator.mjs', 'mcp.mjs', 'interface.html']) {
-    fs.copyFileSync(path.join(root, asset), path.join(launcherPkg, asset));
-  }
+  const launcherMain = path.join(launcherPkg, 'main.go');
+  fs.copyFileSync(path.join(root, 'launcher.go'), launcherMain);
+  writePlaintextAssetsGo(launcherPkg, launcherMain, 'assets', Object.fromEntries(
+    ['app.mjs', 'session.mjs', 'coordinator.mjs', 'mcp.mjs', 'interface.html'].map(f => [f, path.join(root, f)])
+  ));
   fs.writeFileSync(path.join(launcherPkg, 'resource_windows_amd64.syso'), syso);
 
   const builtApp = path.join(setupPkg, 'BenchRelay-Link.exe');
-  run(['build', '-ldflags', '-H=windowsgui -s -w', '-o', builtApp, './cmd/launcher']);
+  run(['build', '-buildvcs=false', '-ldflags', '-H=windowsgui -s -w', '-o', builtApp, './cmd/launcher']);
 
-  fs.copyFileSync(path.join(root, 'setup.go'), path.join(setupPkg, 'main.go'));
-  for (const asset of ['setup.html', 'benchrelay.ico', 'third-party-licenses.txt']) {
-    fs.copyFileSync(path.join(root, asset), path.join(setupPkg, asset));
-  }
+  const setupMain = path.join(setupPkg, 'main.go');
+  fs.copyFileSync(path.join(root, 'setup.go'), setupMain);
+  writePlaintextAssetsGo(setupPkg, setupMain, 'payload', {
+    'BenchRelay-Link.exe': builtApp,
+    'setup.html': path.join(root, 'setup.html'),
+    'benchrelay.ico': path.join(root, 'benchrelay.ico'),
+    'third-party-licenses.txt': path.join(root, 'third-party-licenses.txt')
+  });
   fs.writeFileSync(path.join(setupPkg, 'resource_windows_amd64.syso'), syso);
 
   const dist = path.join(root, 'dist');
   fs.mkdirSync(dist, { recursive: true });
   const output = path.join(dist, 'BenchRelay-Link-Setup.exe');
-  run(['build', '-ldflags', '-H=windowsgui -s -w', '-o', output, './cmd/setup']);
+  run(['build', '-buildvcs=false', '-ldflags', '-H=windowsgui -s -w', '-o', output, './cmd/setup']);
 
-  const digest = crypto.createHash('sha256').update(fs.readFileSync(output)).digest('hex');
+  const outBuf = fs.readFileSync(output);
+  if (outBuf.includes('%TSD-Header-')) throw Error('Built installer unexpectedly contains DLP header.');
+  const digest = crypto.createHash('sha256').update(outBuf).digest('hex');
   console.log('Built ' + output + '\nSHA-256 ' + digest);
 } finally {
-  fs.rmSync(work, { recursive: true, force: true });
+  try { fs.rmSync(work, { recursive: true, force: true }); } catch {}
 }

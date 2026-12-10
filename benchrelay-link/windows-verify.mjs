@@ -544,11 +544,11 @@ func main() {
   })).json();
   assert.equal(status2.theme, 'dark', 'dark theme persisted in settings.json');
 
-  // Part 3: Verify built installer v0.0.2 (custom --dir, PerMonitorV2 manifest, --silent, --uninstall)
+  // Part 3: Verify built installer v1.0.3 (custom --dir, PerMonitorV2 manifest, --silent, --uninstall)
   const setupExe = path.resolve('dist', 'BenchRelay-Link-Setup.exe');
   const setupBytes = await fs.readFile(setupExe);
   assert(setupBytes.includes('PerMonitorV2,system'), 'Setup.exe embeds PerMonitorV2 DPI manifest');
-  assert(setupBytes.includes('0.0.2.0'), 'Setup.exe embeds v0.0.2.0 manifest');
+  assert(setupBytes.includes('1.0.3.0'), 'Setup.exe embeds v1.0.3.0 manifest');
   const installEnv = {
     ...process.env,
     LOCALAPPDATA: local,

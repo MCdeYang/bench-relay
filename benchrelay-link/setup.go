@@ -27,7 +27,7 @@ var payload embed.FS
 
 const (
 	product     = "BenchRelayLinkClean"
-	appVersion  = "0.0.2"
+	appVersion  = "1.0.3"
 	displayName = "BenchRelay Link"
 )
 

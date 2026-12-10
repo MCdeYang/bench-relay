@@ -197,7 +197,7 @@ async function handle(req) {
         result: {
           protocolVersion: params?.protocolVersion || '2024-11-05',
           capabilities: { tools: {} },
-          serverInfo: { name: 'benchrelay-link-mcp', version: '0.0.2' }
+          serverInfo: { name: 'benchrelay-link-mcp', version: '1.0.3' }
         }
       });
       return;

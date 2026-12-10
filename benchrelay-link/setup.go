@@ -27,7 +27,7 @@ var payload embed.FS
 
 const (
 	product     = "BenchRelayLinkClean"
-	appVersion  = "0.2.0"
+	appVersion  = "0.0.2"
 	displayName = "BenchRelay Link"
 )
 
@@ -168,13 +168,67 @@ type installPaths struct {
 	regKey          string
 }
 
-func resolvePaths() (installPaths, error) {
+func argValue(prefix string) string {
+	args := os.Args[1:]
+	for i := 0; i < len(args); i++ {
+		if strings.HasPrefix(args[i], prefix+"=") {
+			return strings.TrimSpace(strings.TrimPrefix(args[i], prefix+"="))
+		}
+		if args[i] == prefix && i+1 < len(args) {
+			return strings.TrimSpace(args[i+1])
+		}
+	}
+	return ""
+}
+
+func isDirEmpty(dir string) bool {
+	entries, err := os.ReadDir(dir)
+	return err == nil && len(entries) == 0
+}
+
+func validateInstallDir(raw string) (string, error) {
+	cleaned := filepath.Clean(strings.TrimSpace(raw))
+	if cleaned == "" || !filepath.IsAbs(cleaned) {
+		return "", fmt.Errorf("请输入有效的绝对安装路径，例如 C:\\Users\\...\\BenchRelayLink。")
+	}
+	vol := filepath.VolumeName(cleaned)
+	if len(vol) < 2 || cleaned == vol+"\\" || cleaned == vol {
+		return "", fmt.Errorf("不能直接安装到磁盘根目录，请选择子文件夹。")
+	}
+	lower := strings.ToLower(cleaned)
+	for _, sysEnv := range []string{"SystemRoot", "windir"} {
+		if v := strings.ToLower(strings.TrimSpace(os.Getenv(sysEnv))); v != "" && (lower == v || strings.HasPrefix(lower, v+"\\")) {
+			return "", fmt.Errorf("不能安装到系统目录: %s", cleaned)
+		}
+	}
+	return cleaned, nil
+}
+
+func resolvePaths(customDir string) (installPaths, error) {
 	local, roaming := os.Getenv("LOCALAPPDATA"), os.Getenv("APPDATA")
 	if local == "" || roaming == "" {
 		return installPaths{}, fmt.Errorf("Windows 用户配置目录不可用")
 	}
-	dir := filepath.Join(local, "Programs", product)
 	cacheDir := filepath.Join(local, "BenchRelayClean", "Installer")
+	pathRecord := filepath.Join(cacheDir, "install-path.txt")
+	dir := filepath.Join(local, "Programs", product)
+	if customDir != "" {
+		validated, err := validateInstallDir(customDir)
+		if err != nil {
+			return installPaths{}, err
+		}
+		dir = validated
+	} else if cliDir := argValue("--dir"); cliDir != "" {
+		validated, err := validateInstallDir(cliDir)
+		if err != nil {
+			return installPaths{}, err
+		}
+		dir = validated
+	} else if b, err := os.ReadFile(pathRecord); err == nil {
+		if saved := strings.TrimSpace(string(b)); saved != "" && filepath.IsAbs(saved) {
+			dir = filepath.Clean(saved)
+		}
+	}
 	key := "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\BenchRelayLinkClean"
 	if os.Getenv("BENCHRELAY_INSTALL_TEST") == "1" {
 		key += "Test"
@@ -214,9 +268,23 @@ func isOwned(p installPaths) bool {
 	return e == nil && string(b) == "BenchRelayLinkClean-v1"
 }
 
+func canInstallInto(p installPaths) error {
+	s, e := os.Stat(p.dir)
+	if e != nil {
+		return nil
+	}
+	if !s.IsDir() {
+		return fmt.Errorf("目标路径已存在且不是文件夹: %s", p.dir)
+	}
+	if !isOwned(p) && !isDirEmpty(p.dir) {
+		return fmt.Errorf("目标目录非空且非现有 BenchRelay Link 安装目录，请改用空目录或新建子文件夹: %s", p.dir)
+	}
+	return nil
+}
+
 func performInstall(p installPaths, withStartMenu, withDesktop bool) error {
-	if s, e := os.Stat(p.dir); e == nil && s.IsDir() && !isOwned(p) {
-		return fmt.Errorf("目标目录已存在且非有效的 BenchRelay Link 安装目录: %s", p.dir)
+	if err := canInstallInto(p); err != nil {
+		return err
 	}
 	if e := os.MkdirAll(p.dir, 0700); e != nil {
 		return e
@@ -240,6 +308,7 @@ func performInstall(p installPaths, withStartMenu, withDesktop bool) error {
 	if e := atomicWrite(p.marker, []byte("BenchRelayLinkClean-v1")); e != nil {
 		return e
 	}
+	_ = atomicWrite(filepath.Join(p.cacheDir, "install-path.txt"), []byte(p.dir))
 	self, e := os.Executable()
 	if e != nil {
 		return e
@@ -294,6 +363,7 @@ func performUninstall(p installPaths) error {
 	if e := command("reg.exe", "delete", p.regKey, "/f"); e != nil {
 		return e
 	}
+	_ = os.Remove(filepath.Join(p.cacheDir, "install-path.txt"))
 	os.Remove(p.dir)
 	if !quiet() {
 		dialog("BenchRelay Link 已卸载。用户配置和缓存卸载程序已保留。", "卸载完成", 0x40)
@@ -387,6 +457,7 @@ func runWizard(p installPaths, wv2Version string) error {
 	defer ln.Close()
 
 	var view webview2.WebView
+	installedExe := p.executable
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/" || r.URL.Query().Get("key") != token {
@@ -402,17 +473,48 @@ func runWizard(p installPaths, wv2Version string) error {
 			w.WriteHeader(http.StatusForbidden)
 			return
 		}
+		target := p
 		blocked := ""
-		if s, e := os.Stat(p.dir); e == nil && s.IsDir() && !isOwned(p) {
-			blocked = fmt.Sprintf("目标目录已存在且非有效的 BenchRelay Link 安装目录: %s", p.dir)
+		if custom := strings.TrimSpace(r.URL.Query().Get("dir")); custom != "" {
+			if tp, err := resolvePaths(custom); err != nil {
+				blocked = err.Error()
+			} else {
+				target = tp
+			}
+		}
+		if blocked == "" {
+			if err := canInstallInto(target); err != nil {
+				blocked = err.Error()
+			}
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{
-			"installDir":    p.dir,
+			"installDir":    target.dir,
 			"webview2":      wv2Version,
 			"nodeVersion":   findNodeVersion(),
-			"upgrade":       isOwned(p),
+			"upgrade":       isOwned(target),
 			"blockedReason": blocked,
 		})
+	})
+	mux.HandleFunc("/api/browse-dir", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || r.Header.Get("X-Setup-Token") != token {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		var req struct {
+			InitialDir string `json:"initialDir"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		script := "Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.FolderBrowserDialog; $d.Description = '选择 BenchRelay Link 安装目录（建议新建或选空文件夹）'; $d.ShowNewFolderButton = $true; if ($env:BR_INIT_DIR -and (Test-Path $env:BR_INIT_DIR)) { $d.SelectedPath = $env:BR_INIT_DIR }; $f = New-Object System.Windows.Forms.Form -Property @{ TopMost = $true }; if ($d.ShowDialog($f) -eq [System.Windows.Forms.DialogResult]::OK) { [Console]::OutputEncoding=[System.Text.Encoding]::UTF8; Write-Output $d.SelectedPath }; $f.Dispose()"
+		cmd := exec.Command("powershell.exe", "-NoProfile", "-NonInteractive", "-STA", "-Command", script)
+		cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+		cmd.Env = append(os.Environ(), "BR_INIT_DIR="+strings.TrimSpace(req.InitialDir))
+		out, err := cmd.Output()
+		if err != nil {
+			_ = json.NewEncoder(w).Encode(map[string]any{"cancelled": true, "path": ""})
+			return
+		}
+		picked := strings.TrimSpace(string(out))
+		_ = json.NewEncoder(w).Encode(map[string]any{"cancelled": picked == "", "path": picked})
 	})
 	mux.HandleFunc("/api/install", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost || r.Header.Get("X-Setup-Token") != token {
@@ -420,24 +522,30 @@ func runWizard(p installPaths, wv2Version string) error {
 			return
 		}
 		var req struct {
-			StartMenu bool `json:"startMenu"`
-			Desktop   bool `json:"desktop"`
+			StartMenu  bool   `json:"startMenu"`
+			Desktop    bool   `json:"desktop"`
+			InstallDir string `json:"installDir"`
 		}
 		_ = json.NewDecoder(r.Body).Decode(&req)
-		if err := performInstall(p, req.StartMenu, req.Desktop); err != nil {
+		target, err := resolvePaths(strings.TrimSpace(req.InstallDir))
+		if err == nil {
+			err = performInstall(target, req.StartMenu, req.Desktop)
+		}
+		if err != nil {
 			w.WriteHeader(http.StatusBadRequest)
 			_ = json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
 			return
 		}
-		_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "executable": p.executable})
+		installedExe = target.executable
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "executable": target.executable, "installDir": target.dir})
 	})
 	mux.HandleFunc("/api/launch", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost || r.Header.Get("X-Setup-Token") != token {
 			w.WriteHeader(http.StatusForbidden)
 			return
 		}
-		cmd := exec.Command(p.executable)
-		cmd.Dir = p.dir
+		cmd := exec.Command(installedExe)
+		cmd.Dir = filepath.Dir(installedExe)
 		if err := cmd.Start(); err != nil {
 			w.WriteHeader(http.StatusBadRequest)
 			_ = json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
@@ -492,7 +600,7 @@ func runWizard(p installPaths, wv2Version string) error {
 }
 
 func run() error {
-	p, err := resolvePaths()
+	p, err := resolvePaths("")
 	if err != nil {
 		return err
 	}

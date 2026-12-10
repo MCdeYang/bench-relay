@@ -19,7 +19,7 @@ function run(args, capture = false, cwd = work) {
 
 const manifestXml = Buffer.from(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0" xmlns:asmv3="urn:schemas-microsoft-com:asm.v3">
-  <assemblyIdentity version="0.2.0.0" processorArchitecture="amd64" name="BenchRelay.Link" type="win32"/>
+  <assemblyIdentity version="0.0.2.0" processorArchitecture="amd64" name="BenchRelay.Link" type="win32"/>
   <asmv3:application>
     <asmv3:windowsSettings>
       <dpiAware xmlns="http://schemas.microsoft.com/SMI/2005/WindowsSettings">true/pm</dpiAware>
@@ -287,8 +287,9 @@ try {
 
   const launcherMain = path.join(launcherPkg, 'main.go');
   fs.copyFileSync(path.join(root, 'launcher.go'), launcherMain);
+  fs.copyFileSync(path.join(root, 'conpty_windows.go'), path.join(launcherPkg, 'conpty_windows.go'));
   writePlaintextAssetsGo(launcherPkg, launcherMain, 'assets', Object.fromEntries(
-    ['app.mjs', 'session.mjs', 'coordinator.mjs', 'mcp.mjs', 'interface.html'].map(f => [f, path.join(root, f)])
+    ['app.mjs', 'session.mjs', 'ssh-session.mjs', 'hints.mjs', 'coordinator.mjs', 'mcp.mjs', 'interface.html'].map(f => [f, path.join(root, f)])
   ));
   fs.writeFileSync(path.join(launcherPkg, 'resource_windows_amd64.syso'), syso);
 

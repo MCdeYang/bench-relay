@@ -111,6 +111,28 @@ body {
   margin-bottom: 14px;
   word-break: break-all;
 }
+.path-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 14px;
+}
+.path-input {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 10px;
+  border-radius: 5px;
+  background: #ffffff;
+  border: 1px solid #c8cfd8;
+  font-family: Consolas, monospace;
+  font-size: 12px;
+  color: #181c22;
+  outline: none;
+}
+.path-input:focus {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.14);
+}
 .opts {
   display: grid;
   gap: 7px;
@@ -202,7 +224,7 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
       <rect x="247" y="247" width="18" height="18" rx="4" fill="#F8FAFC"/>
     </svg>
     <div>
-      <h1>BenchRelay Link <span class="badge-ver">v0.2.0</span></h1>
+      <h1>BenchRelay Link <span class="badge-ver">v0.0.2</span></h1>
       <p>Windows 串口桥接工具 · 安装向导</p>
     </div>
   </div>
@@ -226,7 +248,10 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
       </div>
 
       <div class="section-title">安装路径</div>
-      <div id="install-dir" class="path-box">读取中...</div>
+      <div class="path-row">
+        <input id="install-dir" class="path-input" placeholder="读取中...">
+        <button type="button" id="btn-browse-dir">浏览...</button>
+      </div>
 
       <div class="opts">
         <label class="opt"><input id="opt-startmenu" type="checkbox" checked> 创建开始菜单快捷方式</label>
@@ -268,45 +293,89 @@ async function api(url, method = 'GET', data) {
   return body;
 }
 
+const defaultNotice = '安装过程中不会关闭已有串口或 SSH 会话。hub4com 与 MobaXterm 属于外部依赖，安装后可在软件设置页自动识别或手动指定路径。';
+
+function applyPreflightInfo(info) {
+  const dirEl = document.getElementById('install-dir');
+  if (dirEl && document.activeElement !== dirEl) dirEl.value = info.installDir;
+  document.getElementById('chk-wv2-text').textContent = '版本 ' + info.webview2;
+  const nodeText = document.getElementById('chk-node-text');
+  const nodePill = document.getElementById('chk-node-pill');
+  if (info.nodeVersion) {
+    nodeText.textContent = '已安装 ' + info.nodeVersion;
+    nodePill.textContent = '已就绪';
+    nodePill.className = 'pill ok';
+  } else {
+    nodeText.textContent = '未检测到 Node.js 20+（安装后请从 nodejs.org 安装）';
+    nodePill.textContent = '需补装';
+    nodePill.className = 'pill warn';
+  }
+  const modeText = document.getElementById('chk-mode-text');
+  const modePill = document.getElementById('chk-mode-pill');
+  if (info.upgrade) {
+    modeText.textContent = '检测到旧版安装，将覆盖升级并保留原有配置';
+    modePill.textContent = '覆盖升级';
+    modePill.className = 'pill ok';
+  } else {
+    modeText.textContent = '全新安装（仅当前 Windows 用户，无需管理员权限）';
+    modePill.textContent = '全新安装';
+    modePill.className = 'pill info';
+  }
+  const n = document.getElementById('setup-notice');
+  const installBtn = document.getElementById('btn-install');
+  if (info.blockedReason) {
+    n.className = 'notice err';
+    n.textContent = info.blockedReason;
+    installBtn.disabled = true;
+  } else {
+    n.className = 'notice';
+    n.textContent = defaultNotice;
+    installBtn.disabled = false;
+  }
+}
+
+async function checkDir(dir) {
+  const q = dir ? ('?dir=' + encodeURIComponent(dir)) : '';
+  const info = await api('/api/preflight' + q);
+  applyPreflightInfo(info);
+}
+
 async function init() {
   try {
-    const info = await api('/api/preflight');
-    document.getElementById('install-dir').textContent = info.installDir;
-    document.getElementById('chk-wv2-text').textContent = '版本 ' + info.webview2;
-    const nodeText = document.getElementById('chk-node-text');
-    const nodePill = document.getElementById('chk-node-pill');
-    if (info.nodeVersion) {
-      nodeText.textContent = '已安装 ' + info.nodeVersion;
-      nodePill.textContent = '已就绪';
-      nodePill.className = 'pill ok';
-    } else {
-      nodeText.textContent = '未检测到 Node.js 20+（安装后请从 nodejs.org 安装）';
-      nodePill.textContent = '需补装';
-      nodePill.className = 'pill warn';
-    }
-    const modeText = document.getElementById('chk-mode-text');
-    const modePill = document.getElementById('chk-mode-pill');
-    if (info.upgrade) {
-      modeText.textContent = '检测到旧版安装，将覆盖升级并保留原有配置';
-      modePill.textContent = '覆盖升级';
-      modePill.className = 'pill ok';
-    } else {
-      modeText.textContent = '全新安装（仅当前 Windows 用户，无需管理员权限）';
-      modePill.textContent = '全新安装';
-      modePill.className = 'pill info';
-    }
-    if (info.blockedReason) {
-      const n = document.getElementById('setup-notice');
-      n.className = 'notice err';
-      n.textContent = info.blockedReason;
-      document.getElementById('btn-install').disabled = true;
-    }
+    await checkDir('');
   } catch (e) {
     const n = document.getElementById('setup-notice');
     n.className = 'notice err';
     n.textContent = e.message;
   }
 }
+
+const dirInput = document.getElementById('install-dir');
+let dirTimer = null;
+dirInput.oninput = () => {
+  clearTimeout(dirTimer);
+  dirTimer = setTimeout(() => {
+    checkDir(dirInput.value.trim()).catch(() => {});
+  }, 250);
+};
+
+document.getElementById('btn-browse-dir').onclick = async () => {
+  const btn = document.getElementById('btn-browse-dir');
+  btn.disabled = true;
+  try {
+    const picked = await api('/api/browse-dir', 'POST', { initialDir: dirInput.value.trim() });
+    if (!picked.cancelled && picked.path) {
+      dirInput.value = picked.path;
+      await checkDir(picked.path);
+    }
+  } catch (e) {
+    const n = document.getElementById('setup-notice');
+    n.className = 'notice err';
+    n.textContent = e.message;
+  } finally {
+    btn.disabled = false;
+  }
+};
 
 document.getElementById('btn-cancel').onclick = () => api('/api/close', 'POST', {}).catch(() => {});
 document.getElementById('btn-close').onclick = () => api('/api/close', 'POST', {}).catch(() => {});
@@ -321,7 +390,8 @@ document.getElementById('btn-install').onclick = async () => {
   try {
     const res = await api('/api/install', 'POST', {
       startMenu: document.getElementById('opt-startmenu').checked,
-      desktop: document.getElementById('opt-desktop').checked
+      desktop: document.getElementById('opt-desktop').checked,
+      installDir: document.getElementById('install-dir').value.trim()
     });
     document.getElementById('done-path').textContent = res.executable;
     document.getElementById('step-setup').hidden = true;

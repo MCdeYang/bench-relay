@@ -171,6 +171,26 @@ async function findMoba() {
   return { path: '', source: 'missing' };
 }
 
+async function findSsh() {
+  const programFiles = process.env.ProgramFiles || 'C:\\Program Files';
+  const programFiles86 = process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)';
+  const sysRoot = process.env.SystemRoot || 'C:\\Windows';
+  const detected = await first([
+    path.join(sysRoot, 'System32', 'OpenSSH', 'ssh.exe'),
+    path.join(programFiles, 'OpenSSH-Win64', 'ssh.exe'),
+    path.join(programFiles86, 'OpenSSH-Win64', 'ssh.exe')
+  ]) || await findInPath('ssh.exe');
+  return detected || '';
+}
+
+async function findConptyExe() {
+  const envExe = process.env.BENCHRELAY_EXE || '';
+  if (envExe && await present(envExe)) return envExe;
+  const installed = path.join(local, 'Programs', 'BenchRelayLinkClean', 'BenchRelay-Link.exe');
+  if (await present(installed)) return installed;
+  return 'direct';
+}
+
 let cachedPnpNames = { at: 0, map: new Map() };
 async function getPortDescriptions(devicePorts) {
   if (process.platform !== 'win32' || !devicePorts.length) return new Map();
@@ -323,18 +343,13 @@ function isProcessAlive(pid) {
   }
 }
 
-async function sessionControl(com, request, timeoutMs = 1500) {
-  if (!/^COM[1-9]\d{0,3}$/.test(com) || Number(com.slice(3)) > 4096) throw Error('Invalid COM port.');
-  const file = path.join(configDir, 'sessions', `${com}.json`);
-  let record;
-  try { record = JSON.parse(await fs.readFile(file, 'utf8')); }
-  catch { throw Error('No controllable session for this port.'); }
-  if (!Number.isInteger(record.controlPort) || record.controlPort < 1 || record.controlPort > 65535 || !/^[a-f0-9]{64}$/.test(record.controlSecret || '')) {
-    throw Error('Session does not support permission control.');
+async function controlTcpJson(port, secret, request, timeoutMs, pidForCleanup, fileForCleanup) {
+  if (!Number.isInteger(port) || port < 1 || port > 65535 || !/^[a-f0-9]{64}$/.test(secret || '')) {
+    throw Error('Session does not support control.');
   }
   try {
     return await new Promise((resolve, reject) => {
-      const socket = net.connect(record.controlPort, '127.0.0.1');
+      const socket = net.connect(port, '127.0.0.1');
       let body = '', done = false;
       function finish(err, result) {
         if (done) return;
@@ -348,14 +363,14 @@ async function sessionControl(com, request, timeoutMs = 1500) {
         error.code = err.code;
         finish(error);
       });
-      socket.on('connect', () => socket.write(JSON.stringify({ ...request, secret: record.controlSecret }) + '\n'));
+      socket.on('connect', () => socket.write(JSON.stringify({ ...request, secret }) + '\n'));
       socket.on('data', chunk => {
         body += chunk;
         if (body.length > 4096) return finish(Error('Invalid session response.'));
         if (body.includes('\n')) {
           try {
             const data = JSON.parse(body.slice(0, body.indexOf('\n')));
-            if (!data.ok) return finish(Error(data.error || 'Permission change failed.'));
+            if (!data.ok) return finish(Error(data.error || 'Operation failed.'));
             finish(null, data);
           } catch {
             finish(Error('Invalid session response.'));
@@ -365,11 +380,109 @@ async function sessionControl(com, request, timeoutMs = 1500) {
       socket.on('close', () => finish(Error('Session is not responding.')));
     });
   } catch (err) {
-    if (err.code === 'ECONNREFUSED' && record.pid && !isProcessAlive(record.pid)) {
-      await fs.unlink(file).catch(() => {});
+    if (err.code === 'ECONNREFUSED' && pidForCleanup && !isProcessAlive(pidForCleanup) && fileForCleanup) {
+      await fs.unlink(fileForCleanup).catch(() => {});
     }
     throw err;
   }
+}
+
+async function sessionControl(com, request, timeoutMs = 1500) {
+  if (!/^COM[1-9]\d{0,3}$/.test(com) || Number(com.slice(3)) > 4096) throw Error('Invalid COM port.');
+  const file = path.join(configDir, 'sessions', `${com}.json`);
+  let record;
+  try { record = JSON.parse(await fs.readFile(file, 'utf8')); }
+  catch { throw Error('No controllable session for this port.'); }
+  return controlTcpJson(record.controlPort, record.controlSecret, request, timeoutMs, record.pid, file);
+}
+
+async function sshControl(id, request, timeoutMs = 1500) {
+  if (!/^[A-Za-z0-9_-]{4,48}$/.test(id || '')) throw Error('Invalid SSH session id.');
+  const file = path.join(configDir, 'ssh-sessions', `${id}.json`);
+  let record;
+  try { record = JSON.parse(await fs.readFile(file, 'utf8')); }
+  catch { throw Error('No controllable SSH session.'); }
+  return controlTcpJson(record.controlPort, record.controlSecret, request, timeoutMs, record.pid, file);
+}
+
+async function listActiveSshSessions() {
+  const sshDir = path.join(configDir, 'ssh-sessions');
+  let files = [];
+  try { files = await fs.readdir(sshDir); } catch { return []; }
+  const ids = files
+    .map(name => name.match(/^([A-Za-z0-9_-]{4,48})\.json$/)?.[1])
+    .filter(Boolean);
+  const results = await Promise.all(ids.map(async id => {
+    try {
+      const state = await sshControl(id, { action: 'status' }, 450);
+      return { id, ...state };
+    } catch {
+      return null;
+    }
+  }));
+  return results.filter(Boolean).sort((a, b) => (b.startedAt || 0) - (a.startedAt || 0));
+}
+
+async function launchSsh(target, sshPort, useYtmux, cwd, launchId) {
+  const cleanTarget = String(target || '').trim();
+  if (!/^[A-Za-z0-9._-]+(?:@[A-Za-z0-9._:-]+)?$/.test(cleanTarget)) {
+    throw Error('请输入有效的 SSH 目标，例如 yangyi@192.168.3.16。');
+  }
+  const portNum = Number(sshPort || 22);
+  if (!Number.isInteger(portNum) || portNum < 1 || portNum > 65535) {
+    throw Error('SSH 端口必须在 1 到 65535 之间。');
+  }
+  const cleanCwd = String(cwd || '').replace(/[\r\n\x00-\x1f\x7f]/g, '').trim();
+  const [mobaInfo, sshExe, conptyExe] = await Promise.all([findMoba(), findSsh(), findConptyExe()]);
+  if (!mobaInfo.path) throw Error('未检测到 MobaXterm，请在「环境与组件」中配置路径。');
+  if (!sshExe) throw Error('未检测到 OpenSSH (ssh.exe)。');
+
+  const sessionId = 'ssh_' + crypto.randomBytes(6).toString('hex');
+  const scripts = path.join(configDir, 'scripts');
+  await fs.mkdir(scripts, { recursive: true });
+  const file = path.join(scripts, `${crypto.randomBytes(10).toString('hex')}.sh`);
+
+  const cmd = [
+    process.execPath,
+    path.join(dir, 'ssh-session.mjs'),
+    sessionId,
+    cleanTarget,
+    String(portNum),
+    useYtmux ? '1' : '0',
+    cleanCwd,
+    conptyExe,
+    sshExe,
+    launchId,
+    'direct'
+  ].map((v, i) => (i === 0 ? quote(unixPath(v)) : quote(v.replaceAll('\\', '/')))).join(' ');
+
+  const script = [
+    '#!/bin/bash',
+    'saved=$(stty -g) || exit 1',
+    'trap \'stty "$saved" 2>/dev/null; rm -f -- "$0"\' EXIT',
+    `printf '\\033]0;BenchRelay SSH ${cleanTarget}\\007'`,
+    'read -r BR_ROWS BR_COLS < <(stty size 2>/dev/null || echo "32 120")',
+    'export BENCHRELAY_COLS="${BR_COLS:-120}" BENCHRELAY_ROWS="${BR_ROWS:-32}"',
+    'stty raw -echo || exit 1',
+    cmd,
+    'rc=$?',
+    'if [ "$rc" -ne 0 ]; then stty "$saved" 2>/dev/null; printf \'\\r\\n[BenchRelay SSH] Exited (%s). Press Enter to close...\\r\\n\' "$rc"; read -r _; fi',
+    ''
+  ].join('\n');
+
+  await fs.writeFile(file, script, { mode: 0o600, flag: 'wx' });
+  const child = spawn(mobaInfo.path, ['-newtab', 'bash ' + quote(unixPath(file))], { detached: true, stdio: 'ignore' });
+  try {
+    await new Promise((resolve, reject) => {
+      child.once('spawn', resolve);
+      child.once('error', reject);
+    });
+  } catch (e) {
+    await fs.unlink(file).catch(() => {});
+    throw e;
+  }
+  child.unref();
+  return { id: sessionId, target: cleanTarget, port: portNum, useYtmux: Boolean(useYtmux) };
 }
 
 async function listActiveSessions() {
@@ -465,15 +578,19 @@ const server = http.createServer(async (req, res) => {
     lastAccess = Date.now();
 
     if (req.method === 'GET' && url.pathname === '/api/status') {
-      const [{ list: devices, details: deviceDetails }, hubInfo, mobaInfo, pendingBookmark] = await Promise.all([
+      const [{ list: devices, details: deviceDetails }, hubInfo, mobaInfo, pendingBookmark, sshPath, conptyExe, sshSessions] = await Promise.all([
         ports(true),
         findHub(),
         findMoba(),
-        isPendingBookmark()
+        isPendingBookmark(),
+        findSsh(),
+        findConptyExe(),
+        listActiveSshSessions()
       ]);
       const stableMcp = path.join(configDir, 'mcp', 'benchrelay-mcp.mjs');
       const mcpScript = (await present(stableMcp)) ? stableMcp : path.join(dir, 'mcp.mjs');
       const aiCfg = config.ai && typeof config.ai === 'object' ? config.ai : {};
+      const sshCfg = config.ssh && typeof config.ssh === 'object' ? config.ssh : {};
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify({
         devices,
         deviceDetails,
@@ -494,6 +611,15 @@ const server = http.createServer(async (req, res) => {
           model: aiCfg.model || '',
           hasKey: Boolean(aiCfg.apiKey)
         },
+        ssh: {
+          target: sshCfg.target || '',
+          port: Number.isInteger(sshCfg.port) ? sshCfg.port : 22,
+          useYtmux: sshCfg.useYtmux !== false,
+          cwd: sshCfg.cwd || '',
+          sshPath,
+          hasConpty: conptyExe !== 'direct'
+        },
+        sshSessions,
         mcp: {
           nodeExe: process.execPath,
           scriptPath: mcpScript
@@ -503,8 +629,8 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (req.method === 'GET' && url.pathname === '/api/sessions') {
-      const sessions = await listActiveSessions();
-      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify({ sessions }));
+      const [sessions, sshSessions] = await Promise.all([listActiveSessions(), listActiveSshSessions()]);
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify({ sessions, sshSessions }));
       return;
     }
 
@@ -664,8 +790,11 @@ const server = http.createServer(async (req, res) => {
       const prevKey = config.ai?.apiKey || '';
       const apiKey = data.clearKey ? '' : (typeof data.apiKey === 'string' && data.apiKey.trim() ? data.apiKey.trim() : prevKey);
       await saveConfig({ ...config, ai: { enabled, baseUrl, apiKey, model } });
-      const active = await listActiveSessions();
-      await Promise.all(active.map(s => sessionControl(s.com, { action: 'reload-ai' }, 400).catch(() => {})));
+      const [active, activeSsh] = await Promise.all([listActiveSessions(), listActiveSshSessions()]);
+      await Promise.all([
+        ...active.map(s => sessionControl(s.com, { action: 'reload-ai' }, 400).catch(() => {})),
+        ...activeSsh.map(s => sshControl(s.id, { action: 'reload-ai' }, 400).catch(() => {}))
+      ]);
       res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({
         ok: true,
         ai: { enabled, baseUrl, model, hasKey: Boolean(apiKey) }
@@ -724,6 +853,26 @@ const server = http.createServer(async (req, res) => {
       } finally {
         clearTimeout(t);
       }
+      return;
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/ssh/open') {
+      const data = await readJsonBody(req, 4096);
+      const target = String(data.target || '').trim();
+      const portNum = Number(data.port || 22);
+      const useYtmux = data.useYtmux !== false;
+      const cwd = String(data.cwd || '').replace(/[\r\n\x00-\x1f\x7f]/g, '').trim();
+      const launchId = crypto.randomBytes(16).toString('hex');
+      const launched = await launchSsh(target, portNum, useYtmux, cwd, launchId);
+      await saveConfig({ ...config, ssh: { target: launched.target, port: launched.port, useYtmux, cwd } }).catch(() => {});
+      res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ ok: true, session: launched }));
+      return;
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/ssh/stop') {
+      const data = await readJsonBody(req, 1024);
+      const state = await sshControl(String(data.id || ''), { action: 'stop' });
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify(state));
       return;
     }
 

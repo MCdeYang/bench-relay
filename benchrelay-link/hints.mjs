@@ -1,0 +1,591 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import crypto from 'node:crypto';
+
+const SERIAL_COMMANDS = [
+  'uci show', 'uci show network', 'uci show wireless', 'uci show dhcp', 'uci show firewall',
+  'uci show | grep ', 'uci show network | grep ', 'uci show wireless | grep ',
+  'uci commit', 'uci set ', 'uci get ', 'uci changes',
+  'ubus list', 'ubus call system board', 'ubus call network.interface.lan status', 'ubus call network.interface.wan status',
+  'opkg update', 'opkg install ', 'opkg list-installed | grep ',
+  'logread -f', 'logread -l 100', 'logread | grep -i ', 'logread -f | grep -i ', 'logread | tail -n 100',
+  'dmesg | tail -n 50', 'dmesg | grep -i ', 'dmesg -T | tail -n 50',
+  'cat /proc/mtd', 'cat /proc/cpuinfo', 'cat /etc/openwrt_release', 'cat /etc/config/network',
+  'cat /etc/config/wireless', 'cat /proc/net/nf_conntrack | wc -l', 'cat /sys/kernel/debug/',
+  'ifconfig', 'ip addr show', 'ip route show table all', 'ip -s link show ', 'ip neigh show',
+  'iwinfo', 'iwinfo wlan0 assoclist', 'iwinfo | grep -E "ESSID|Channel|Signal"', 'iw dev',
+  'brctl show', 'brctl showmacs br-lan', 'swconfig dev switch0 show',
+  'iptables -L -n -v | head -n 40', 'iptables -t nat -L -n -v', 'tc -s qdisc show',
+  'tcpdump -i br-lan -nn -c 20 ', 'find /etc -name "*" | xargs grep -n ',
+  'ps w | grep ', 'top -b -n 1 | head -n 20', 'df -h', 'free -m',
+  'netstat -tulnp | grep ', 'ss -tulnp | grep ',
+  '/etc/init.d/', 'sysupgrade -n ', 'reboot', 'poweroff',
+  'printenv', 'setenv ', 'saveenv', 'tftpboot ', 'bootm ', 'md.b ', 'ping -c 4 '
+];
+
+const SSH_COMMANDS = [
+  'Ytmux open', 'Ytmux panes', 'Ytmux info', 'Ytmux cwd', 'Ytmux peek 120', 'Ytmux peek 300',
+  'tmux ls', 'tmux attach -t ', 'tmux list-panes -a', 'tmux capture-pane -p -S -100',
+  'git status -s', 'git diff --stat', 'git log --oneline -n 20', 'git branch -vv', 'git grep -n ',
+  'rg -n ', 'rg -n --glob "*.c" ', 'grep -rn "" . | head -n 30',
+  'find . -maxdepth 4 -name ', 'find . -name "*.c" | xargs grep -n ',
+  'make -j$(nproc)', 'make -j$(nproc) V=s', 'make package/', 'make target/linux/compile V=s',
+  'ps aux | grep ', 'ss -tulnp | grep ', 'netstat -tulnp | grep ', 'lsof -i :',
+  'journalctl -n 100 --no-pager', 'journalctl -u  -n 50 --no-pager', 'systemctl status ',
+  'dmesg -T | tail -n 50', 'dmesg -T | grep -i ',
+  'df -h', 'free -h', 'du -sh * | sort -hr | head -n 20', 'ls -lah',
+  'tail -n 100 -f ', 'tar -czf ', 'tar -xzf ',
+  'docker ps -a', 'docker logs --tail 100 -f '
+];
+
+const PROMPT_RE = /(?:^|[\r\n])(?:[\w.-]+@[\w.-]+:[^\r\n]{0,120}[#$]|(?:~|\/[^\r\n]{0,120})\s*[#$]|(?:root|admin|console|OpenWrt|LEDE|MeshLink)[^\r\n]{0,40}[#$>]|=>|U-Boot>)\s*$/;
+const PASSWORD_PROMPT_RE = /(?:^|[\r\n])[^\r\n]{0,60}(?:password|passphrase|pin|login)\s*:\s*$/i;
+const ALT_SCREEN_ENTER_RE = /\x1b\[\?(?:1049|47|1047)h/;
+const ALT_SCREEN_EXIT_RE = /\x1b\[\?(?:1049|47|1047)l/;
+const EDITOR_CMD_RE = /^(?:sudo\s+)?(?:vi|vim|nvim|nano|emacs|less|more|man|top|htop|btop|tig|watch|make\s+(?:menuconfig|nconfig|xconfig))\b/;
+const stripAnsi = text => String(text || '').replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '').replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, '');
+
+const PROFILES = {
+  serial: {
+    historyName: 'cmd-history.json',
+    builtIn: SERIAL_COMMANDS,
+    systemPrompt:
+      'You are an inline terminal command autocomplete engine for embedded Linux/OpenWrt/U-Boot serial consoles. ' +
+      'Given persisted serial command history, recent serial output, and the typed prefix, output ONLY the remaining single-line suffix to complete the command. ' +
+      'Actively suggest multi-stage piped filters (| grep, | awk, | tail, | wc -l), compound diagnostics (&&), and advanced uci/ubus/iwinfo/iptables/ip/tc/tcpdump/logread commands when helpful. ' +
+      'No markdown, no quotes, no explanation, no newline. Output empty string if unsure.'
+  },
+  ssh: {
+    historyName: 'ssh-cmd-history.json',
+    builtIn: SSH_COMMANDS,
+    systemPrompt:
+      'You are an inline terminal command autocomplete engine for Linux build/development SSH servers and tmux (Ytmux) workspaces. ' +
+      'Keep commands strictly relevant to Linux server / OpenWrt SDK / git / make / rg / find / Ytmux / tmux workflows (do NOT mix target-board-only serial commands unless present in history or output). ' +
+      'Given persisted SSH command history, recent terminal output, and the typed prefix, output ONLY the remaining single-line suffix to complete the command. ' +
+      'Support multi-stage piped commands (| grep, | xargs, | sort, | head, | awk) and multi-flag invocations. No markdown, no quotes, no explanation, no newline. Output empty string if unsure.'
+  }
+};
+
+export function createHintEngine({ mode, targetId, configDir, configFile, writeDevice, isConnected, isClosed }) {
+  const profile = PROFILES[mode] || PROFILES.serial;
+  const cmdHistoryFile = path.join(configDir, profile.historyName);
+  const CMD_HISTORY_MAX = 1000;
+
+  let cmdHistory = [];
+  let cmdHistoryMtime = 0;
+  const pendingHistorySave = new Map();
+  let historySaveTimer = null;
+  let historyWriteQueue = Promise.resolve();
+
+  let aiConfig = { enabled: false, baseUrl: '', apiKey: '', model: '' };
+  let aiConfigMtime = 0;
+
+  let typedBuffer = '';
+  let cursorAtEnd = true;
+  let inAltScreen = false;
+  let inEditorApp = false;
+  let inSensitivePrompt = false;
+  let tmuxPrefixPending = false;
+  let logBurstUntil = 0;
+  let ghostSuffix = '';
+  let ghostDebounce = null;
+  let ghostRedrawTimer = null;
+  let ghostAbort = null;
+  let pendingEchoCount = 0;
+  let pendingEchoTimer = null;
+
+  function bumpEcho(n) {
+    pendingEchoCount += n;
+    clearTimeout(pendingEchoTimer);
+    pendingEchoTimer = setTimeout(() => { pendingEchoCount = 0; }, 90);
+  }
+
+  const RING_MAX_BYTES = 16384;
+  let ringBuffer = Buffer.alloc(0);
+
+  function appendRing(bytes) {
+    if (!bytes || !bytes.length) return;
+    ringBuffer = Buffer.concat([ringBuffer, bytes]);
+    if (ringBuffer.length > RING_MAX_BYTES) {
+      ringBuffer = ringBuffer.subarray(ringBuffer.length - RING_MAX_BYTES);
+    }
+  }
+
+  function getTailBytes(maxBytes = 8192) {
+    return ringBuffer.subarray(Math.max(0, ringBuffer.length - maxBytes));
+  }
+
+  function normalizeHistoryEntry(raw) {
+    if (!raw || typeof raw.cmd !== 'string') return null;
+    const cmd = raw.cmd.trim();
+    if (cmd.length < 2 || cmd.length > 220 || /[\x00-\x1f\x7f]/.test(cmd)) return null;
+    const count = Number.isFinite(raw.count) && raw.count > 0 ? Math.min(100000, Math.floor(raw.count)) : 1;
+    const lastUsed = Number.isFinite(raw.lastUsed) && raw.lastUsed > 0 ? raw.lastUsed : Date.now();
+    const targets = Array.isArray(raw.targets)
+      ? raw.targets.filter(t => typeof t === 'string' && t.length > 0 && t.length <= 128).slice(0, 8)
+      : Array.isArray(raw.ports)
+        ? raw.ports.filter(t => typeof t === 'string' && t.length > 0 && t.length <= 64).slice(0, 8)
+        : [];
+    return { cmd, count, lastUsed, targets };
+  }
+
+  function mergeHistoryLists(base, incoming) {
+    const map = new Map();
+    for (const raw of [...base, ...incoming]) {
+      const item = normalizeHistoryEntry(raw);
+      if (!item) continue;
+      const prev = map.get(item.cmd);
+      if (!prev) {
+        map.set(item.cmd, item);
+      } else {
+        map.set(item.cmd, {
+          cmd: item.cmd,
+          count: Math.max(prev.count, item.count),
+          lastUsed: Math.max(prev.lastUsed, item.lastUsed),
+          targets: [...new Set([...item.targets, ...prev.targets])].slice(0, 8)
+        });
+      }
+    }
+    const now = Date.now();
+    return [...map.values()]
+      .sort((a, b) => {
+        const scoreA = a.count * 3 + Math.max(0, 100 - (now - a.lastUsed) / 3600000);
+        const scoreB = b.count * 3 + Math.max(0, 100 - (now - b.lastUsed) / 3600000);
+        return scoreB - scoreA || b.lastUsed - a.lastUsed;
+      })
+      .slice(0, CMD_HISTORY_MAX);
+  }
+
+  async function loadCmdHistory() {
+    try {
+      const st = await fs.stat(cmdHistoryFile);
+      if (st.mtimeMs === cmdHistoryMtime) return cmdHistory;
+      const parsed = JSON.parse(await fs.readFile(cmdHistoryFile, 'utf8'));
+      if (Array.isArray(parsed)) {
+        cmdHistory = mergeHistoryLists(parsed, [...pendingHistorySave.values()]);
+        cmdHistoryMtime = st.mtimeMs;
+      }
+    } catch {}
+    return cmdHistory;
+  }
+
+  function flushCmdHistory() {
+    clearTimeout(historySaveTimer);
+    historySaveTimer = null;
+    if (!pendingHistorySave.size) return historyWriteQueue;
+    const delta = new Map(pendingHistorySave);
+    pendingHistorySave.clear();
+
+    const task = historyWriteQueue.then(async () => {
+      let disk = [];
+      try {
+        const parsed = JSON.parse(await fs.readFile(cmdHistoryFile, 'utf8'));
+        if (Array.isArray(parsed)) disk = parsed;
+      } catch {}
+      const map = new Map();
+      for (const raw of disk) {
+        const item = normalizeHistoryEntry(raw);
+        if (item) map.set(item.cmd, item);
+      }
+      for (const [cmd, inc] of delta.entries()) {
+        const prev = map.get(cmd);
+        if (!prev) {
+          map.set(cmd, inc);
+        } else {
+          map.set(cmd, {
+            cmd,
+            count: Math.min(100000, prev.count + inc.addedCount),
+            lastUsed: Math.max(prev.lastUsed, inc.lastUsed),
+            targets: [...new Set([targetId, ...prev.targets])].slice(0, 8)
+          });
+        }
+      }
+      cmdHistory = mergeHistoryLists([], [...map.values()]);
+      const tmp = `${cmdHistoryFile}.${crypto.randomBytes(6).toString('hex')}.tmp`;
+      await fs.writeFile(tmp, JSON.stringify(cmdHistory) + '\n', { mode: 0o600 });
+      await fs.rename(tmp, cmdHistoryFile);
+      try { cmdHistoryMtime = (await fs.stat(cmdHistoryFile)).mtimeMs; } catch {}
+    });
+    historyWriteQueue = task.catch(() => {});
+    return historyWriteQueue;
+  }
+
+  function rememberTypedCommand(cmd) {
+    const clean = cmd.trim();
+    if (clean.length < 2 || clean.length > 220 || /[\x00-\x1f\x7f]/.test(clean)) return;
+    const now = Date.now();
+    const prev = pendingHistorySave.get(clean);
+    pendingHistorySave.set(clean, {
+      cmd: clean,
+      count: (prev?.count || 0) + 1,
+      addedCount: (prev?.addedCount || 0) + 1,
+      lastUsed: now,
+      targets: [targetId]
+    });
+    const memIdx = cmdHistory.findIndex(x => x.cmd === clean);
+    if (memIdx >= 0) {
+      const existing = cmdHistory[memIdx];
+      cmdHistory[memIdx] = {
+        cmd: clean,
+        count: existing.count + 1,
+        lastUsed: now,
+        targets: [...new Set([targetId, ...existing.targets])].slice(0, 8)
+      };
+    } else {
+      cmdHistory.unshift({ cmd: clean, count: 1, lastUsed: now, targets: [targetId] });
+      if (cmdHistory.length > CMD_HISTORY_MAX) cmdHistory.length = CMD_HISTORY_MAX;
+    }
+    clearTimeout(historySaveTimer);
+    historySaveTimer = setTimeout(() => { flushCmdHistory(); }, 400);
+  }
+
+  async function loadAiConfig(force = false) {
+    if (force) aiConfigMtime = 0;
+    try {
+      const st = await fs.stat(configFile);
+      if (st.mtimeMs === aiConfigMtime) return aiConfig;
+      aiConfigMtime = st.mtimeMs;
+      const parsed = JSON.parse(await fs.readFile(configFile, 'utf8'));
+      const ai = parsed?.ai || {};
+      aiConfig = {
+        enabled: Boolean(ai.enabled && ai.baseUrl && ai.model),
+        baseUrl: String(ai.baseUrl || '').replace(/\/+$/, ''),
+        apiKey: String(ai.apiKey || ''),
+        model: String(ai.model || '')
+      };
+    } catch {
+      aiConfig = { enabled: false, baseUrl: '', apiKey: '', model: '' };
+    }
+    return aiConfig;
+  }
+
+  function clearGhost() {
+    clearTimeout(ghostRedrawTimer);
+    ghostRedrawTimer = null;
+    if (ghostSuffix) {
+      ghostSuffix = '';
+      process.stdout.write('\x1b[K');
+    }
+  }
+
+  function resetInputState() {
+    clearGhost();
+    clearTimeout(ghostDebounce);
+    clearTimeout(pendingEchoTimer);
+    pendingEchoCount = 0;
+    if (ghostAbort) {
+      ghostAbort.abort();
+      ghostAbort = null;
+    }
+    typedBuffer = '';
+    cursorAtEnd = true;
+    inSensitivePrompt = false;
+  }
+
+  function canShowHintNow() {
+    return !isClosed() && !inAltScreen && !inEditorApp && !inSensitivePrompt && cursorAtEnd && Date.now() >= logBurstUntil;
+  }
+
+  function renderGhost(suffix) {
+    if (!suffix || !canShowHintNow()) return;
+    if (ghostSuffix) process.stdout.write('\x1b[K');
+    ghostSuffix = suffix;
+    process.stdout.write(`\x1b7\x1b[90m${suffix}\x1b[0m\x1b8`);
+  }
+
+  function rankHistoryScore(item, prefix, now) {
+    const sameTargetBonus = item.targets.includes(targetId) ? 200 : 0;
+    const ageHours = Math.max(0, (now - item.lastUsed) / 3600000);
+    const recencyBonus = Math.max(0, 120 - ageHours * 2);
+    const tokenBonus = prefix && item.cmd.startsWith(prefix) ? 300 : 0;
+    return tokenBonus + sameTargetBonus + item.count * 12 + recencyBonus;
+  }
+
+  function localSuggestionFor(prefix) {
+    if (!prefix || prefix.length < 2) return '';
+    const now = Date.now();
+    let best = null;
+    let bestScore = -1;
+    for (const item of cmdHistory) {
+      if (item.cmd.startsWith(prefix) && item.cmd.length > prefix.length) {
+        const s = rankHistoryScore(item, prefix, now);
+        if (s > bestScore) {
+          bestScore = s;
+          best = item.cmd;
+        }
+      }
+    }
+    if (best) return best.slice(prefix.length);
+    for (const item of profile.builtIn) {
+      if (item.startsWith(prefix) && item.length > prefix.length) {
+        return item.slice(prefix.length);
+      }
+    }
+    return '';
+  }
+
+  function selectHistoryContext(prefix) {
+    if (!cmdHistory.length) return [];
+    const now = Date.now();
+    const firstToken = prefix.trim().split(/\s+/)[0] || '';
+    return [...cmdHistory]
+      .sort((a, b) => {
+        const boostA = firstToken && a.cmd.startsWith(firstToken) ? 250 : 0;
+        const boostB = firstToken && b.cmd.startsWith(firstToken) ? 250 : 0;
+        return (rankHistoryScore(b, prefix, now) + boostB) - (rankHistoryScore(a, prefix, now) + boostA);
+      })
+      .slice(0, 25)
+      .map(x => x.cmd);
+  }
+
+  function sanitizeCompletion(raw, prefix) {
+    if (!raw || typeof raw !== 'string') return '';
+    let text = raw.replace(/\r?\n[\s\S]*$/, '').replace(/^`+|`+$/g, '');
+    if (text.startsWith(prefix)) text = text.slice(prefix.length);
+    if (!text || /[\x00-\x1f\x7f]/.test(text) || text.length > 180) return '';
+    return text;
+  }
+
+  async function fetchLlmSuggestion(prefix, signal) {
+    const cfg = await loadAiConfig();
+    if (!cfg.enabled || !cfg.baseUrl || !cfg.model) return '';
+    await loadCmdHistory();
+    const tailText = stripAnsi(
+      ringBuffer.subarray(Math.max(0, ringBuffer.length - 2400)).toString('utf8')
+    ).replace(/[\x00-\x08\x0b-\x1f\x7f]/g, '');
+    const historyCtx = selectHistoryContext(prefix);
+    const endpoint = cfg.baseUrl.endsWith('/chat/completions')
+      ? cfg.baseUrl
+      : `${cfg.baseUrl}/chat/completions`;
+    const headers = { 'Content-Type': 'application/json' };
+    if (cfg.apiKey) headers.Authorization = `Bearer ${cfg.apiKey}`;
+    const userContent = [
+      historyCtx.length ? `Persisted command history:\n${historyCtx.join('\n')}` : '',
+      `Recent terminal output:\n${tailText.slice(-1100)}`,
+      `Typed prefix: ${prefix}`
+    ].filter(Boolean).join('\n\n');
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      headers,
+      signal,
+      body: JSON.stringify({
+        model: cfg.model,
+        temperature: 0.1,
+        max_tokens: 96,
+        messages: [
+          { role: 'system', content: profile.systemPrompt },
+          { role: 'user', content: userContent }
+        ]
+      })
+    });
+    if (!res.ok) return '';
+    const data = await res.json();
+    const content = data?.choices?.[0]?.message?.content || '';
+    return sanitizeCompletion(content, prefix);
+  }
+
+  function scheduleSuggestions() {
+    clearTimeout(ghostDebounce);
+    clearTimeout(ghostRedrawTimer);
+    if (ghostAbort) {
+      ghostAbort.abort();
+      ghostAbort = null;
+    }
+    if (!aiConfig.enabled || !cursorAtEnd || inAltScreen || inEditorApp || inSensitivePrompt || typedBuffer.length < 2) return;
+
+    const snapshot = typedBuffer;
+    const waitQuiet = Math.max(0, logBurstUntil - Date.now());
+    const localDelay = Math.max(35, waitQuiet);
+    const aiDelay = Math.max(300, waitQuiet + 80);
+
+    const local = localSuggestionFor(snapshot);
+    if (local) {
+      ghostRedrawTimer = setTimeout(() => {
+        if (canShowHintNow() && typedBuffer === snapshot && pendingEchoCount === 0) {
+          renderGhost(local);
+        }
+      }, localDelay);
+    }
+
+    ghostDebounce = setTimeout(async () => {
+      const cfg = await loadAiConfig();
+      if (!cfg.enabled || !canShowHintNow() || typedBuffer !== snapshot) return;
+      const ctrl = new AbortController();
+      ghostAbort = ctrl;
+      const timerAbort = setTimeout(() => ctrl.abort(), 3500);
+      try {
+        const suffix = await fetchLlmSuggestion(snapshot, ctrl.signal);
+        if (suffix && canShowHintNow() && typedBuffer === snapshot && !ctrl.signal.aborted) {
+          renderGhost(suffix);
+        }
+      } catch {} finally {
+        clearTimeout(timerAbort);
+        if (ghostAbort === ctrl) ghostAbort = null;
+      }
+    }, aiDelay);
+  }
+
+  function onDeviceBytes(bytes) {
+    appendRing(bytes);
+    const textChunk = bytes.toString('utf8');
+
+    if (mode === 'serial') {
+      if (ALT_SCREEN_ENTER_RE.test(textChunk)) {
+        inAltScreen = true;
+        resetInputState();
+      } else if (ALT_SCREEN_EXIT_RE.test(textChunk)) {
+        inAltScreen = false;
+      }
+    }
+
+    if (pendingEchoCount > 0) {
+      pendingEchoCount = Math.max(0, pendingEchoCount - bytes.length);
+      if (pendingEchoCount === 0) clearTimeout(pendingEchoTimer);
+      return;
+    }
+
+    if (inAltScreen) return;
+
+    const tailClean = stripAnsi(ringBuffer.subarray(Math.max(0, ringBuffer.length - 512)).toString('utf8'));
+    const endsWithNewline = /[\r\n]$/.test(tailClean);
+    let tailCheck = tailClean;
+    if (typedBuffer && tailCheck.endsWith(typedBuffer)) {
+      tailCheck = tailCheck.slice(0, -typedBuffer.length);
+    }
+
+    if (!endsWithNewline && PASSWORD_PROMPT_RE.test(tailCheck)) {
+      inSensitivePrompt = true;
+      clearGhost();
+      return;
+    }
+
+    if (!endsWithNewline && PROMPT_RE.test(tailCheck)) {
+      inSensitivePrompt = false;
+      inEditorApp = false;
+      logBurstUntil = 0;
+      return;
+    }
+
+    const hasLogBurst = bytes.includes(10) || bytes.length > 48 || (mode === 'serial' && bytes.includes(27));
+    if (hasLogBurst) {
+      inSensitivePrompt = false;
+      clearGhost();
+      clearTimeout(ghostDebounce);
+      logBurstUntil = Date.now() + 260;
+      if (bytes.includes(10)) {
+        typedBuffer = '';
+        cursorAtEnd = true;
+      }
+    }
+  }
+
+  function tryAcceptShortcut(buffer, quoted) {
+    // Ctrl+Space (0x00) accepts inline suggestion without auto-submitting Enter
+    if (
+      aiConfig.enabled &&
+      ghostSuffix &&
+      cursorAtEnd &&
+      !quoted &&
+      buffer.length === 1 &&
+      buffer[0] === 0
+    ) {
+      const accept = ghostSuffix;
+      clearGhost();
+      typedBuffer += accept;
+      bumpEcho(Buffer.byteLength(accept));
+      if (isConnected()) writeDevice(Buffer.from(accept, 'utf8'));
+      return true;
+    }
+    return false;
+  }
+
+  function onInputByte(byte, i, buffer, stateObj) {
+    if (mode === 'ssh') {
+      if (tmuxPrefixPending) {
+        tmuxPrefixPending = false;
+        clearGhost();
+        typedBuffer = '';
+        cursorAtEnd = true;
+        return;
+      }
+      if (byte === 2) { // Ctrl+B tmux prefix
+        tmuxPrefixPending = true;
+        clearGhost();
+        return;
+      }
+    }
+
+    if (!aiConfig.enabled) return;
+
+    if (byte === 27) { // ESC sequence
+      clearGhost();
+      if (i + 2 < buffer.length && buffer[i + 1] === 91 && buffer[i + 2] === 68) {
+        cursorAtEnd = false; // Left Arrow
+      } else {
+        typedBuffer = '';
+        cursorAtEnd = true;
+      }
+    } else if (byte === 13 || byte === 10) { // Enter
+      clearGhost();
+      const submitted = typedBuffer.trim();
+      if (mode === 'ssh' && EDITOR_CMD_RE.test(submitted)) {
+        inEditorApp = true;
+      } else if (!inAltScreen && !inSensitivePrompt) {
+        if (inEditorApp && (submitted === ':q' || submitted === ':q!' || submitted === ':wq' || submitted === 'q')) {
+          inEditorApp = false;
+        } else if (!inEditorApp) {
+          rememberTypedCommand(submitted);
+        }
+      }
+      typedBuffer = '';
+      cursorAtEnd = true;
+      inSensitivePrompt = false;
+    } else if (byte === 3 || byte === 21 || byte === 4) { // Ctrl+C / Ctrl+U / Ctrl+D
+      clearGhost();
+      typedBuffer = '';
+      cursorAtEnd = true;
+      inEditorApp = false;
+    } else if (byte === 9) { // Tab
+      clearGhost();
+      typedBuffer = '';
+    } else if (byte === 127 || byte === 8) { // Backspace
+      clearGhost();
+      if (cursorAtEnd && typedBuffer.length > 0) {
+        typedBuffer = typedBuffer.slice(0, -1);
+        stateObj.changed = true;
+        bumpEcho(3);
+      }
+    } else if (byte >= 32 && byte <= 126 && cursorAtEnd && !inEditorApp && !inAltScreen) {
+      const ch = String.fromCharCode(byte);
+      if (ghostSuffix && ghostSuffix.startsWith(ch)) {
+        const rest = ghostSuffix.slice(1);
+        clearGhost();
+        typedBuffer += ch;
+        bumpEcho(1);
+        if (rest) {
+          ghostRedrawTimer = setTimeout(() => {
+            if (canShowHintNow() && typedBuffer.endsWith(ch)) renderGhost(rest);
+          }, 25);
+        }
+      } else {
+        clearGhost();
+        typedBuffer += ch;
+        bumpEcho(1);
+        stateObj.changed = true;
+      }
+    }
+  }
+
+  return {
+    init: async () => { await Promise.all([loadCmdHistory(), loadAiConfig()]); },
+    reloadAiConfig: () => loadAiConfig(true),
+    flushHistory: flushCmdHistory,
+    clearGhost,
+    resetInputState,
+    onDeviceBytes,
+    tryAcceptShortcut,
+    onInputByte,
+    scheduleSuggestions,
+    getTailBytes
+  };
+}

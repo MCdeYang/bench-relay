@@ -181,7 +181,8 @@ try {
     'default-mode', 'save-default', 'watchers-tag', 'port-count-tag', 'sessions-list',
     'nav-sessions-count', 'nav-history-count', 'pending-banner',
     'ai-enabled', 'ai-base-url', 'ai-model', 'ai-api-key', 'ai-key-hint', 'ai-state-tag',
-    'ai-save', 'ai-test', 'ai-clear-key', 'ai-test-result'
+    'ai-save', 'ai-test', 'ai-clear-key', 'ai-test-result',
+    'ssh-target', 'ssh-port', 'ssh-cwd', 'ssh-ytmux', 'ssh-state-tag', 'open-ssh', 'ssh-sessions-list'
   ];
   const els = Object.fromEntries(ids.map(id => [id, new El()]));
   els.baud.value = '1500000';
@@ -278,18 +279,24 @@ try {
     await els['ai-save'].onclick();
     assert(els['ai-state-tag'].textContent.includes('已启用'), 'AI toggle state updated');
 
-    // Type 'dmes' -> local dictionary suggests 'g | tail -n 50'; accept with Right Arrow (\x1b[C)
+    // Type 'dmes' -> local dictionary suggests 'g | tail -n 50'; accept with Ctrl+Space (\x00)
     const ghostStart = one.out.length;
     one.stdin.write('dmes');
     await until(() => one.out.slice(ghostStart).includes('\x1b[90mg | tail -n 50'), 'ghost text ANSI grey rendered');
-    one.stdin.write(Buffer.from([27, 91, 67])); // Right Arrow accepts suffix without auto-Enter
+    one.stdin.write(Buffer.from([0])); // Ctrl+Space accepts suffix without auto-Enter
     await until(() => {
       const seg = one.out.slice(ghostStart).split('\x1b[K');
       return seg.length > 1 && seg[seg.length - 1].includes('g | tail -n 50');
-    }, 'Right Arrow accepted ghost completion');
+    }, 'Ctrl+Space accepted ghost completion');
     const afterAccept = one.out.slice(ghostStart).split('\x1b[K').pop();
-    assert(!afterAccept.includes('\r'), 'Right Arrow completion must NOT auto-submit Enter');
+    assert(!afterAccept.includes('\r'), 'Ctrl+Space completion must NOT auto-submit Enter');
     one.stdin.write('\r');
+
+    // Type piped command prefix 'logread | gr' -> local piped dictionary suggests 'ep -i '
+    const pipeStart = one.out.length;
+    one.stdin.write('logread | gr');
+    await until(() => one.out.slice(pipeStart).includes('\x1b[90mep -i '), 'piped command completion rendered');
+    one.stdin.write(Buffer.from([3])); // Ctrl+C clear line
 
     // Run a custom command and ensure it persists to cmd-history.json for future sessions
     one.stdin.write('mycustomdiag --verbose\r');
@@ -310,6 +317,62 @@ try {
     await until(() => lastAiPrompt.includes('mycustomdiag --verbose'), 'LLM prompt receives persisted history context');
     replacement.stdin.end(Buffer.from([29]));
     await until(() => replacement.closed, 'replacement closed cleanly');
+
+    // Verify isolated SSH / Ytmux session (ssh-cmd-history.json separated from serial cmd-history.json)
+    await fs.writeFile(path.join(mockSrc, 'mockssh.go'), `package main
+import (
+  "fmt"
+  "os"
+)
+func main() {
+  fmt.Print("yangyi@soft_app:~$ ")
+  buf := make([]byte, 256)
+  for {
+    n, err := os.Stdin.Read(buf)
+    if n > 0 {
+      for _, b := range buf[:n] {
+        if b == '\\r' || b == '\\n' {
+          fmt.Print("\\r\\nyangyi@soft_app:~$ ")
+        } else {
+          os.Stdout.Write([]byte{b})
+        }
+      }
+    }
+    if err != nil { break }
+  }
+}
+`);
+    const mockSshExe = path.join(bin, 'mock-ssh.exe');
+    execFileSync(go, ['build', '-o', mockSshExe, path.join(mockSrc, 'mockssh.go')], { stdio: 'inherit' });
+    const sshProc = spawnChild('ssh-session.mjs', ['ssh_test1', 'yangyi@192.168.3.16', '22', '1', '', 'direct', mockSshExe, '55555555555555555555555555555555', 'direct']);
+    await until(() => sshProc.out.includes('yangyi@soft_app:~$'), 'SSH mock session prompt rendered');
+
+    const sshGhostStart = sshProc.out.length;
+    sshProc.stdin.write('Ytmux p');
+    await until(() => sshProc.out.slice(sshGhostStart).includes('\x1b[90manes'), 'SSH/Ytmux completion rendered');
+    sshProc.stdin.write(Buffer.from([0])); // Ctrl+Space accepts
+    await until(() => sshProc.out.slice(sshGhostStart).split('\x1b[K').pop().includes('anes'), 'SSH Ctrl+Space accepted completion');
+    sshProc.stdin.write('\r');
+
+    // Ensure serial-only command does NOT pollute SSH hints, and SSH command persists to ssh-cmd-history.json only
+    const sshNegStart = sshProc.out.length;
+    sshProc.stdin.write('mycu');
+    await delay(150);
+    assert(!sshProc.out.slice(sshNegStart).includes('stomdiag'), 'SSH session must NOT suggest serial-only history');
+    sshProc.stdin.write(Buffer.from([3])); // Ctrl+C
+    sshProc.stdin.write('git log --oneline -n 10\r');
+    const sshHistPath = path.join(cfg, 'ssh-cmd-history.json');
+    await until(async () => {
+      try {
+        const list = JSON.parse(await fs.readFile(sshHistPath, 'utf8'));
+        return list.some(x => x.cmd === 'git log --oneline -n 10');
+      } catch { return false; }
+    }, 'SSH command persisted to ssh-cmd-history.json');
+    const serialHistList = JSON.parse(await fs.readFile(cmdHistPath, 'utf8'));
+    assert(!serialHistList.some(x => x.cmd === 'git log --oneline -n 10'), 'serial cmd-history.json must NOT contain SSH command');
+
+    sshProc.stdin.end(Buffer.from([29]));
+    await until(() => sshProc.closed, 'SSH session closed cleanly');
   } finally {
     mockAiServer.close();
   }
@@ -384,10 +447,11 @@ try {
   })).json();
   assert.equal(status2.theme, 'dark', 'dark theme persisted in settings.json');
 
-  // Part 3: Verify built installer (embedded PerMonitorV2 manifest + --silent + --uninstall in isolated test dir)
+  // Part 3: Verify built installer v0.0.2 (custom --dir, PerMonitorV2 manifest, --silent, --uninstall)
   const setupExe = path.resolve('dist', 'BenchRelay-Link-Setup.exe');
   const setupBytes = await fs.readFile(setupExe);
   assert(setupBytes.includes('PerMonitorV2,system'), 'Setup.exe embeds PerMonitorV2 DPI manifest');
+  assert(setupBytes.includes('0.0.2.0'), 'Setup.exe embeds v0.0.2.0 manifest');
   const installEnv = {
     ...process.env,
     LOCALAPPDATA: local,
@@ -396,18 +460,20 @@ try {
     BENCHRELAY_INSTALL_TEST: '1',
     BENCHRELAY_TEST_SUFFIX: 'WinE2E'
   };
-  execFileSync(setupExe, ['--silent'], { env: installEnv, stdio: 'inherit' });
-  const installedExe = path.join(local, 'Programs', 'BenchRelayLinkClean', 'BenchRelay-Link.exe');
-  const installedIco = path.join(local, 'Programs', 'BenchRelayLinkClean', 'benchrelay.ico');
+  const customInstallDir = path.join(root, 'CustomApps', 'BenchRelayV2');
+  execFileSync(setupExe, ['--silent', `--dir=${customInstallDir}`], { env: installEnv, stdio: 'inherit' });
+  const installedExe = path.join(customInstallDir, 'BenchRelay-Link.exe');
+  const installedIco = path.join(customInstallDir, 'benchrelay.ico');
   const shortcut = path.join(roaming, 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'BenchRelay Link.lnk');
-  assert((await fs.stat(installedExe)).isFile(), 'installed BenchRelay-Link.exe exists');
-  assert((await fs.stat(installedIco)).isFile(), 'installed benchrelay.ico exists');
+  assert((await fs.stat(installedExe)).isFile(), 'installed BenchRelay-Link.exe exists in custom dir');
+  assert((await fs.stat(installedIco)).isFile(), 'installed benchrelay.ico exists in custom dir');
   assert((await fs.stat(shortcut)).isFile(), 'Start Menu shortcut BenchRelay Link.lnk exists');
   const appExeBytes = await fs.readFile(installedExe);
   assert(appExeBytes.includes('PerMonitorV2,system'), 'BenchRelay-Link.exe embeds PerMonitorV2 DPI manifest');
+  assert(!appExeBytes.includes('%TSD-Header-'), 'BenchRelay-Link.exe has no DLP ciphertext');
 
   execFileSync(setupExe, ['--uninstall', '--silent'], { env: installEnv, stdio: 'inherit' });
-  await assert.rejects(() => fs.stat(installedExe), 'uninstalled exe cleanly removed');
+  await assert.rejects(() => fs.stat(installedExe), 'uninstalled exe cleanly removed from custom dir');
 
   console.log('PASS: Windows E2E verification (coordinator, session, fast-revoke, /api/sessions, stop, custom baud, handover, installer & uninstaller)');
 } finally {

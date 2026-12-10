@@ -20,7 +20,7 @@ import (
 	"github.com/jchv/go-webview2/webviewloader"
 )
 
-//go:embed app.mjs session.mjs coordinator.mjs mcp.mjs interface.html
+//go:embed app.mjs session.mjs ssh-session.mjs hints.mjs coordinator.mjs mcp.mjs interface.html
 var assets embed.FS
 
 func message(text string) {
@@ -151,7 +151,7 @@ func run() error {
 		return fmt.Errorf("无法读取 LOCALAPPDATA 环境变量。")
 	}
 
-	names := []string{"app.mjs", "session.mjs", "coordinator.mjs", "mcp.mjs", "interface.html"}
+	names := []string{"app.mjs", "session.mjs", "ssh-session.mjs", "hints.mjs", "coordinator.mjs", "mcp.mjs", "interface.html"}
 	h := sha256.New()
 	for _, name := range names {
 		b, e := assets.ReadFile(name)
@@ -198,12 +198,16 @@ func run() error {
 
 	cmd := exec.Command(node, filepath.Join(folder, "app.mjs"))
 	cmd.Dir = folder
-	cmd.Env = append(
+	env := append(
 		os.Environ(),
 		"BENCHRELAY_TEST_URL=1",
 		"BENCHRELAY_MANAGED=1",
 		"BENCHRELAY_PARENT_PID="+strconv.Itoa(os.Getpid()),
 	)
+	if exe, exeErr := os.Executable(); exeErr == nil && exe != "" {
+		env = append(env, "BENCHRELAY_EXE="+exe)
+	}
+	cmd.Env = env
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
 	out, e := cmd.StdoutPipe()
 	if e != nil {
@@ -264,6 +268,13 @@ func run() error {
 }
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "--conpty" {
+		code, err := runConpty(os.Args[2:])
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+		}
+		os.Exit(code)
+	}
 	enableDPIAwareness()
 	if e := run(); e != nil {
 		message(e.Error())

@@ -1299,10 +1299,47 @@ details summary {
                 </h2>
               </div>
               <div class="shortcut-list">
+                <div class="shortcut-row"><span>采纳命令行提示</span><kbd>Ctrl + Space</kbd></div>
                 <div class="shortcut-row"><span>切换助手读写权限</span><kbd>Ctrl + G</kbd></div>
                 <div class="shortcut-row"><span>安全退出会话</span><kbd>Ctrl + ]</kbd></div>
                 <div class="shortcut-row"><span>发送保留控制字符</span><kbd>Ctrl + V</kbd></div>
               </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <h2 class="card-title">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3m5 0h5"/></svg>
+                  SSH / Ytmux（独立提示）
+                </h2>
+                <span id="ssh-state-tag" class="tag">检测中</span>
+              </div>
+              <div class="fields-2 field" style="grid-template-columns:2fr 1fr">
+                <div>
+                  <label for="ssh-target">SSH 目标</label>
+                  <input id="ssh-target" class="mono" placeholder="yangyi@192.168.3.16">
+                </div>
+                <div>
+                  <label for="ssh-port">端口</label>
+                  <input id="ssh-port" type="number" min="1" max="65535" value="22" class="mono">
+                </div>
+              </div>
+              <div class="field">
+                <label for="ssh-cwd">工作目录 <span class="label-hint">可选</span></label>
+                <input id="ssh-cwd" class="mono" placeholder="例如 /home2/yangyi 或留空">
+              </div>
+              <label class="switch-row" for="ssh-ytmux" style="margin-bottom:10px">
+                <span class="switch-copy">
+                  <strong>自动进入 Ytmux 会话</strong>
+                  <small>独立使用 Linux/Tmux 历史与提示词，不与串口混淆</small>
+                </span>
+                <span class="switch">
+                  <input id="ssh-ytmux" type="checkbox" role="switch" checked>
+                  <span class="switch-track"></span>
+                </span>
+              </label>
+              <button id="open-ssh" type="button" class="primary full">在 Moba 打开 SSH</button>
+              <div id="ssh-sessions-list" class="shortcut-list" style="margin-top:8px"></div>
             </div>
           </div>
         </div>
@@ -1428,7 +1465,7 @@ details summary {
                 </h2>
                 <span id="ai-state-tag" class="tag">未启用</span>
               </div>
-              <p class="card-sub">停在命令提示符输入时显示灰字提示，按 <kbd>→</kbd> 采纳（不自动回车，不干扰日志输出），跨会话持久化记忆历史命令。</p>
+              <p class="card-sub">停在命令提示符输入时显示灰字提示，按 <kbd>Ctrl + Space</kbd> 采纳（不自动回车，不干扰日志输出），串口与 SSH 分别持久化记忆历史命令。</p>
 
               <label class="switch-row" for="ai-enabled">
                 <span class="switch-copy">
@@ -1748,6 +1785,7 @@ async function refresh() {
       document.getElementById('default-mode').value = defaultMode;
       if (result.theme) applyTheme(result.theme);
       syncAiFields(result.ai);
+      syncSshFields(result.ssh);
       syncMcpField(result.mcp);
       initialized = true;
     }
@@ -1881,13 +1919,59 @@ async function loadHistory() {
   }
 }
 
+function syncSshFields(ssh) {
+  if (!ssh) return;
+  const tgt = document.getElementById('ssh-target');
+  const prt = document.getElementById('ssh-port');
+  const ytm = document.getElementById('ssh-ytmux');
+  const cwd = document.getElementById('ssh-cwd');
+  const tag = document.getElementById('ssh-state-tag');
+  if (tgt && !tgt.value && ssh.target) tgt.value = ssh.target;
+  if (prt && ssh.port) prt.value = String(ssh.port);
+  if (ytm) ytm.checked = ssh.useYtmux !== false;
+  if (cwd && !cwd.value && ssh.cwd) cwd.value = ssh.cwd;
+  if (tag) {
+    tag.textContent = ssh.sshPath ? (ssh.hasConpty ? 'ConPTY 就绪' : '就绪') : '未检出 ssh.exe';
+    tag.className = 'tag ' + (ssh.sshPath ? 'ok' : 'warn');
+  }
+}
+
+function renderSshSessions(sshSessions) {
+  const hostEl = document.getElementById('ssh-sessions-list');
+  if (!hostEl) return;
+  hostEl.replaceChildren();
+  for (const s of (sshSessions || [])) {
+    const row = document.createElement('div');
+    row.className = 'shortcut-row';
+    const info = document.createElement('span');
+    info.textContent = s.target + ':' + s.port + (s.useYtmux ? ' [Ytmux]' : '') + (s.connected ? '' : ' (连接中)');
+    const stop = document.createElement('button');
+    stop.type = 'button';
+    stop.className = 'sm danger';
+    stop.textContent = '断开';
+    stop.onclick = async () => {
+      stop.disabled = true;
+      try {
+        await api('/api/ssh/stop', 'POST', { id: s.id });
+        await refreshSessions();
+      } catch (e) {
+        message(e.message, true);
+        stop.disabled = false;
+      }
+    };
+    row.append(info, stop);
+    hostEl.append(row);
+  }
+}
+
 async function refreshSessions() {
   const listEl = document.getElementById('sessions-list');
   const badge = document.getElementById('nav-sessions-count');
   if (!listEl) return;
   try {
-    const { sessions } = await api('/api/sessions');
-    if (badge) badge.textContent = String(sessions.length);
+    const { sessions, sshSessions = [] } = await api('/api/sessions');
+    renderSshSessions(sshSessions);
+    if (badge) badge.textContent = String(sessions.length + sshSessions.length);
     listEl.replaceChildren();
     if (!sessions.length) {
       const empty = document.createElement('div');
@@ -2185,6 +2269,26 @@ if (aiTestBtn) {
     } finally {
       aiTestBtn.disabled = false;
       aiTestBtn.textContent = '测试连通性';
+    }
+  };
+}
+
+const openSshBtn = document.getElementById('open-ssh');
+if (openSshBtn) {
+  openSshBtn.onclick = async () => {
+    const target = document.getElementById('ssh-target')?.value.trim() || '';
+    const port = Number(document.getElementById('ssh-port')?.value || 22);
+    const useYtmux = Boolean(document.getElementById('ssh-ytmux')?.checked);
+    const cwd = document.getElementById('ssh-cwd')?.value.trim() || '';
+    openSshBtn.disabled = true;
+    try {
+      const res = await api('/api/ssh/open', 'POST', { target, port, useYtmux, cwd });
+      await refreshSessions();
+      message('已在 MobaXterm 打开 SSH 会话：' + res.session.target + (useYtmux ? ' (Ytmux)' : ''));
+    } catch (e) {
+      message(e.message, true);
+    } finally {
+      openSshBtn.disabled = false;
     }
   };
 }

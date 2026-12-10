@@ -267,7 +267,13 @@ try {
     const parsed = JSON.parse(body || '{}');
     const prompt = parsed.messages?.[parsed.messages.length - 1]?.content || '';
     lastAiPrompt = prompt;
-    const reply = prompt.includes('logread -') ? 'f' : prompt.includes('dmes') ? 'g | tail -n 50' : '';
+    const reply = prompt.includes('logread -')
+      ? 'f'
+      : prompt.includes('Current half-typed command line: cat /etc/config/net')
+        ? 'work'
+        : prompt.includes('dmes')
+          ? 'g | tail -n 50'
+          : '';
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ choices: [{ message: { content: reply } }] }));
   });
@@ -340,6 +346,8 @@ func main() {
       for _, b := range buf[:n] {
         if b == '\\r' || b == '\\n' {
           fmt.Print("\\r\\nyangyi@soft_app:~$ ")
+        } else if b == '\\t' {
+          fmt.Print("etc/config/")
         } else {
           os.Stdout.Write([]byte{b})
         }
@@ -377,6 +385,18 @@ func main() {
     }, 'SSH command persisted to ssh-cmd-history.json');
     const serialHistList = JSON.parse(await fs.readFile(cmdHistPath, 'utf8'));
     assert(!serialHistList.some(x => x.cmd === 'git log --oneline -n 10'), 'serial cmd-history.json must NOT contain SSH command');
+
+    // Verify half-typed Tab completion screen-sync + dynamic LLM adaptation & segmented pipe matching
+    sshProc.stdin.write(Buffer.from([3])); // Ctrl+C fresh prompt
+    await delay(40);
+    const tabStart = sshProc.out.length;
+    sshProc.stdin.write('cat /\tnet');
+    await until(() => sshProc.out.slice(tabStart).includes('\x1b[90mwork'), 'Tab-completed half-typed command adjusted by LLM');
+    sshProc.stdin.write(Buffer.from([3])); // Ctrl+C
+    await delay(40);
+    const pipeSegStart = sshProc.out.length;
+    sshProc.stdin.write('cat /etc/config/network | ta');
+    await until(() => sshProc.out.slice(pipeSegStart).includes('\x1b[90mil -n 50'), 'segmented pipe filter adjusts half-typed command');
 
     sshProc.stdin.end(Buffer.from([29]));
     await until(() => sshProc.closed, 'SSH session closed cleanly');

@@ -38,12 +38,48 @@ const SSH_COMMANDS = [
   'docker ps -a', 'docker logs --tail 100 -f '
 ];
 
+const PIPE_FILTERS = [
+  'grep -i ',
+  'grep -E ""',
+  'grep -v ',
+  'tail -n 50',
+  'tail -n 100',
+  'head -n 30',
+  'wc -l',
+  'awk \'{print $1}\'',
+  'sort -hr',
+  'uniq -c',
+  'xargs grep -n '
+];
+
 const PROMPT_RE = /(?:^|[\r\n])(?:[\w.-]+@[\w.-]+:[^\r\n]{0,120}[#$]|(?:~|\/[^\r\n]{0,120})\s*[#$]|(?:root|admin|console|OpenWrt|LEDE|MeshLink)[^\r\n]{0,40}[#$>]|=>|U-Boot>)\s*$/;
+const PROMPT_LINE_PREFIX_RE = /^(?:[\w.-]+@[\w.-]+:[^\r\n]{0,120}[#$]|(?:~|\/[^\r\n]{0,120})\s*[#$]|(?:root|admin|console|OpenWrt|LEDE|MeshLink)[^\r\n]{0,40}[#$>]|=>|U-Boot>)\s*(.*)$/;
 const PASSWORD_PROMPT_RE = /(?:^|[\r\n])[^\r\n]{0,60}(?:password|passphrase|pin|login)\s*:\s*$/i;
 const ALT_SCREEN_ENTER_RE = /\x1b\[\?(?:1049|47|1047)h/;
 const ALT_SCREEN_EXIT_RE = /\x1b\[\?(?:1049|47|1047)l/;
 const EDITOR_CMD_RE = /^(?:sudo\s+)?(?:vi|vim|nvim|nano|emacs|less|more|man|top|htop|btop|tig|watch|make\s+(?:menuconfig|nconfig|xconfig))\b/;
 const stripAnsi = text => String(text || '').replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '').replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, '');
+
+function normalizeTerminalLastLine(rawText) {
+  const afterNewline = rawText.split('\n').pop() || '';
+  const crParts = afterNewline.split('\r');
+  let active = crParts[crParts.length - 1] || '';
+  if (!active && crParts.length > 1) {
+    for (let i = crParts.length - 2; i >= 0; i--) {
+      if (crParts[i]) { active = crParts[i]; break; }
+    }
+  }
+  const clean = stripAnsi(active);
+  const chars = [];
+  for (const ch of clean) {
+    if (ch === '\b' || ch === '\x7f') {
+      if (chars.length) chars.pop();
+    } else if (ch >= ' ') {
+      chars.push(ch);
+    }
+  }
+  return chars.join('');
+}
 
 const PROFILES = {
   serial: {
@@ -51,8 +87,9 @@ const PROFILES = {
     builtIn: SERIAL_COMMANDS,
     systemPrompt:
       'You are an inline terminal command autocomplete engine for embedded Linux/OpenWrt/U-Boot serial consoles. ' +
-      'Given persisted serial command history, recent serial output, and the typed prefix, output ONLY the remaining single-line suffix to complete the command. ' +
-      'Actively suggest multi-stage piped filters (| grep, | awk, | tail, | wc -l), compound diagnostics (&&), and advanced uci/ubus/iwinfo/iptables/ip/tc/tcpdump/logread commands when helpful. ' +
+      'The user may have typed half a command (including after Tab path completion, history recall, flags, or pipes). ' +
+      'Dynamically adapt and output ONLY the remaining single-line suffix to complete the exact typed prefix based on persisted serial command history and recent terminal output. ' +
+      'Actively suggest multi-stage piped filters (| grep, | awk, | tail, | wc -l), compound diagnostics (&&), and uci/ubus/iwinfo/iptables/ip/tc/tcpdump/logread commands. ' +
       'No markdown, no quotes, no explanation, no newline. Output empty string if unsure.'
   },
   ssh: {
@@ -61,7 +98,8 @@ const PROFILES = {
     systemPrompt:
       'You are an inline terminal command autocomplete engine for Linux build/development SSH servers and tmux (Ytmux) workspaces. ' +
       'Keep commands strictly relevant to Linux server / OpenWrt SDK / git / make / rg / find / Ytmux / tmux workflows (do NOT mix target-board-only serial commands unless present in history or output). ' +
-      'Given persisted SSH command history, recent terminal output, and the typed prefix, output ONLY the remaining single-line suffix to complete the command. ' +
+      'The user may have typed half a command (including after Tab path completion, history recall, flags, or pipes). ' +
+      'Dynamically adapt and output ONLY the remaining single-line suffix to complete the exact typed prefix based on persisted SSH history and recent terminal output. ' +
       'Support multi-stage piped commands (| grep, | xargs, | sort, | head, | awk) and multi-flag invocations. No markdown, no quotes, no explanation, no newline. Output empty string if unsure.'
   }
 };
@@ -93,6 +131,29 @@ export function createHintEngine({ mode, targetId, configDir, configFile, writeD
   let ghostAbort = null;
   let pendingEchoCount = 0;
   let pendingEchoTimer = null;
+  let screenSyncPending = false;
+  let screenSyncTimer = null;
+  let screenSyncBaseline = '';
+  let escIgnoreCount = 0;
+  const aiCache = new Map();
+
+  function setAiCache(key, suffix) {
+    if (aiCache.size >= 64) {
+      const oldest = aiCache.keys().next().value;
+      if (oldest !== undefined) aiCache.delete(oldest);
+    }
+    aiCache.set(key, { suffix, at: Date.now() });
+  }
+
+  function getAiCache(key) {
+    const hit = aiCache.get(key);
+    if (!hit) return null;
+    if (Date.now() - hit.at > 20000) {
+      aiCache.delete(key);
+      return null;
+    }
+    return hit.suffix;
+  }
 
   function bumpEcho(n) {
     pendingEchoCount += n;
@@ -272,6 +333,8 @@ export function createHintEngine({ mode, targetId, configDir, configFile, writeD
     clearGhost();
     clearTimeout(ghostDebounce);
     clearTimeout(pendingEchoTimer);
+    clearTimeout(screenSyncTimer);
+    screenSyncPending = false;
     pendingEchoCount = 0;
     if (ghostAbort) {
       ghostAbort.abort();
@@ -321,6 +384,32 @@ export function createHintEngine({ mode, targetId, configDir, configFile, writeD
         return item.slice(prefix.length);
       }
     }
+
+    // Segmented matching for half-typed piped or chained commands (e.g. "uci show | gr", "dmesg && ta")
+    const segMatch = prefix.match(/^.*(?:\|\||&&|[|;])\s*([^\s|;&].*)$/);
+    if (segMatch) {
+      const segPrefix = segMatch[1];
+      if (segPrefix.length >= 2) {
+        for (const item of cmdHistory) {
+          const parts = item.cmd.split(/\s*(?:\|\||&&|[|;])\s*/);
+          for (const part of parts) {
+            if (part.startsWith(segPrefix) && part.length > segPrefix.length) {
+              return part.slice(segPrefix.length);
+            }
+          }
+        }
+        for (const f of PIPE_FILTERS) {
+          if (f.startsWith(segPrefix) && f.length > segPrefix.length) {
+            return f.slice(segPrefix.length);
+          }
+        }
+        for (const b of profile.builtIn) {
+          if (b.startsWith(segPrefix) && b.length > segPrefix.length) {
+            return b.slice(segPrefix.length);
+          }
+        }
+      }
+    }
     return '';
   }
 
@@ -362,7 +451,7 @@ export function createHintEngine({ mode, targetId, configDir, configFile, writeD
     const userContent = [
       historyCtx.length ? `Persisted command history:\n${historyCtx.join('\n')}` : '',
       `Recent terminal output:\n${tailText.slice(-1100)}`,
-      `Typed prefix: ${prefix}`
+      `Current half-typed command line: ${prefix}`
     ].filter(Boolean).join('\n\n');
     const res = await fetch(endpoint, {
       method: 'POST',
@@ -396,16 +485,19 @@ export function createHintEngine({ mode, targetId, configDir, configFile, writeD
     const snapshot = typedBuffer;
     const waitQuiet = Math.max(0, logBurstUntil - Date.now());
     const localDelay = Math.max(35, waitQuiet);
-    const aiDelay = Math.max(300, waitQuiet + 80);
+    const aiDelay = Math.max(220, waitQuiet + 60);
 
     const local = localSuggestionFor(snapshot);
-    if (local) {
+    const cached = getAiCache(snapshot);
+    const immediate = cached || local;
+    if (immediate) {
       ghostRedrawTimer = setTimeout(() => {
         if (canShowHintNow() && typedBuffer === snapshot && pendingEchoCount === 0) {
-          renderGhost(local);
+          renderGhost(immediate);
         }
       }, localDelay);
     }
+    if (cached) return;
 
     ghostDebounce = setTimeout(async () => {
       const cfg = await loadAiConfig();
@@ -415,8 +507,11 @@ export function createHintEngine({ mode, targetId, configDir, configFile, writeD
       const timerAbort = setTimeout(() => ctrl.abort(), 3500);
       try {
         const suffix = await fetchLlmSuggestion(snapshot, ctrl.signal);
-        if (suffix && canShowHintNow() && typedBuffer === snapshot && !ctrl.signal.aborted) {
-          renderGhost(suffix);
+        if (suffix && !ctrl.signal.aborted) {
+          setAiCache(snapshot, suffix);
+          if (canShowHintNow() && typedBuffer === snapshot) {
+            renderGhost(suffix);
+          }
         }
       } catch {} finally {
         clearTimeout(timerAbort);
@@ -438,13 +533,32 @@ export function createHintEngine({ mode, targetId, configDir, configFile, writeD
       }
     }
 
+    if (bytes.length > 128) aiCache.clear();
+
     if (pendingEchoCount > 0) {
       pendingEchoCount = Math.max(0, pendingEchoCount - bytes.length);
       if (pendingEchoCount === 0) clearTimeout(pendingEchoTimer);
-      return;
+      if (!screenSyncPending) return;
     }
 
     if (inAltScreen) return;
+
+    const lastLine = normalizeTerminalLastLine(ringBuffer.subarray(Math.max(0, ringBuffer.length - 1024)).toString('utf8'));
+    const promptMatch = lastLine.match(PROMPT_LINE_PREFIX_RE);
+    if (screenSyncPending && promptMatch) {
+      const liveCmd = promptMatch[1] || '';
+      if (liveCmd !== screenSyncBaseline) {
+        screenSyncPending = false;
+        clearTimeout(screenSyncTimer);
+        inSensitivePrompt = false;
+        inEditorApp = false;
+        logBurstUntil = 0;
+        typedBuffer = liveCmd;
+        cursorAtEnd = true;
+        if (liveCmd.length >= 2) scheduleSuggestions();
+      }
+      return;
+    }
 
     const tailClean = stripAnsi(ringBuffer.subarray(Math.max(0, ringBuffer.length - 512)).toString('utf8'));
     const endsWithNewline = /[\r\n]$/.test(tailClean);
@@ -500,6 +614,10 @@ export function createHintEngine({ mode, targetId, configDir, configFile, writeD
   }
 
   function onInputByte(byte, i, buffer, stateObj) {
+    if (escIgnoreCount > 0) {
+      escIgnoreCount--;
+      return;
+    }
     if (mode === 'ssh') {
       if (tmuxPrefixPending) {
         tmuxPrefixPending = false;
@@ -519,14 +637,33 @@ export function createHintEngine({ mode, targetId, configDir, configFile, writeD
 
     if (byte === 27) { // ESC sequence
       clearGhost();
+      let seqEnd = i;
+      if (i + 1 < buffer.length && (buffer[i + 1] === 91 || buffer[i + 1] === 79)) {
+        seqEnd = i + 1;
+        if (buffer[i + 1] === 91) {
+          while (seqEnd + 1 < buffer.length && !(buffer[seqEnd] >= 64 && buffer[seqEnd] <= 126 && seqEnd > i + 1)) {
+            seqEnd++;
+          }
+        } else if (i + 2 < buffer.length) {
+          seqEnd = i + 2;
+        }
+        escIgnoreCount = seqEnd - i;
+      }
       if (i + 2 < buffer.length && buffer[i + 1] === 91 && buffer[i + 2] === 68) {
         cursorAtEnd = false; // Left Arrow
+      } else if (i + 2 < buffer.length && buffer[i + 1] === 91 && (buffer[i + 2] === 65 || buffer[i + 2] === 66)) {
+        // Up/Down shell history recall: sync half-recalled command line from echoed screen prompt
+        screenSyncBaseline = typedBuffer;
+        screenSyncPending = true;
+        clearTimeout(screenSyncTimer);
+        screenSyncTimer = setTimeout(() => { screenSyncPending = false; }, 350);
       } else {
         typedBuffer = '';
         cursorAtEnd = true;
       }
     } else if (byte === 13 || byte === 10) { // Enter
       clearGhost();
+      screenSyncPending = false;
       const submitted = typedBuffer.trim();
       if (mode === 'ssh' && EDITOR_CMD_RE.test(submitted)) {
         inEditorApp = true;
@@ -542,12 +679,22 @@ export function createHintEngine({ mode, targetId, configDir, configFile, writeD
       inSensitivePrompt = false;
     } else if (byte === 3 || byte === 21 || byte === 4) { // Ctrl+C / Ctrl+U / Ctrl+D
       clearGhost();
+      screenSyncPending = false;
       typedBuffer = '';
       cursorAtEnd = true;
       inEditorApp = false;
-    } else if (byte === 9) { // Tab
+    } else if (byte === 9) { // Tab completion: keep syncing actual completed line from shell echo
       clearGhost();
-      typedBuffer = '';
+      screenSyncBaseline = typedBuffer;
+      screenSyncPending = true;
+      clearTimeout(screenSyncTimer);
+      screenSyncTimer = setTimeout(() => { screenSyncPending = false; }, 350);
+    } else if (byte === 23) { // Ctrl+W delete word: re-sync from echoed line
+      clearGhost();
+      screenSyncBaseline = typedBuffer;
+      screenSyncPending = true;
+      clearTimeout(screenSyncTimer);
+      screenSyncTimer = setTimeout(() => { screenSyncPending = false; }, 350);
     } else if (byte === 127 || byte === 8) { // Backspace
       clearGhost();
       if (cursorAtEnd && typedBuffer.length > 0) {
@@ -557,22 +704,18 @@ export function createHintEngine({ mode, targetId, configDir, configFile, writeD
       }
     } else if (byte >= 32 && byte <= 126 && cursorAtEnd && !inEditorApp && !inAltScreen) {
       const ch = String.fromCharCode(byte);
-      if (ghostSuffix && ghostSuffix.startsWith(ch)) {
+      clearGhost();
+      typedBuffer += ch;
+      bumpEcho(1);
+      if (ghostSuffix && ghostSuffix.startsWith(ch) && !' |&;/.-'.includes(ch)) {
         const rest = ghostSuffix.slice(1);
-        clearGhost();
-        typedBuffer += ch;
-        bumpEcho(1);
         if (rest) {
           ghostRedrawTimer = setTimeout(() => {
             if (canShowHintNow() && typedBuffer.endsWith(ch)) renderGhost(rest);
           }, 25);
         }
-      } else {
-        clearGhost();
-        typedBuffer += ch;
-        bumpEcho(1);
-        stateObj.changed = true;
       }
+      stateObj.changed = true;
     }
   }
 

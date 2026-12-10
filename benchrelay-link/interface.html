@@ -1344,8 +1344,10 @@ details summary {
 
             <div id="ssh-bookmark-options" class="subpanel" hidden>
               <div class="field">
-                <label for="ssh-bookmark">一级保存会话名称</label>
-                <input id="ssh-bookmark" placeholder="例如 BenchRelay Link">
+                <label for="ssh-bookmark">一级保存会话名称 <span class="label-hint">须为 Custom shell script 书签</span></label>
+                <input id="ssh-bookmark" placeholder="例如 Ssh-Bridge">
+                <p class="card-sub" style="margin:6px 0 0">请在 MobaXterm 新建一个类型为 <strong>Custom shell script</strong> 的专用书签（如 <code>Ssh-Bridge</code>）并填入下方命令；<strong>切勿填写原生 SSH 书签</strong>（如 <code>192.168.3.16</code>），否则 Moba 不会执行本地桥接脚本。</p>
+                <div id="ssh-bookmark-warn" class="inline-result err" hidden style="margin-top:6px">检测到名称疑似 IP 或 SSH 主机名：如果它是 Moba 原生 SSH 书签，启动将无反应。请改为填专用 Custom shell script 书签名称；若已卡住请先点击下方「清除未启动的请求」。</div>
               </div>
               <div class="field">
                 <label for="ssh-bookmark-command">MobaXterm 自定义脚本会话命令（与串口共用）</label>
@@ -1540,7 +1542,7 @@ details summary {
               </h2>
               <span id="ai-state-tag" class="tag">未启用</span>
             </div>
-            <p class="card-sub">停在命令提示符输入时显示灰字提示，按 <kbd>Ctrl + Space</kbd> 采纳（不自动回车，不干扰日志输出）。串口与 SSH 分别使用独立的持久化历史库与上下文提示词。</p>
+            <p class="card-sub">停在命令提示符输入时显示灰字提示，按 <kbd>Ctrl + F</kbd> 采纳（不自动回车，不干扰日志输出）。串口与 SSH 分别使用独立的持久化历史库与上下文提示词。</p>
 
             <label class="switch-row" for="ai-enabled">
               <span class="switch-copy">
@@ -1585,7 +1587,7 @@ details summary {
               </h2>
             </div>
             <div class="shortcut-list">
-              <div class="shortcut-row"><span>采纳当前灰字命令提示（串口 / SSH）</span><kbd>Ctrl + Space</kbd></div>
+              <div class="shortcut-row"><span>采纳当前灰字命令提示（串口 / SSH）</span><kbd>Ctrl + F</kbd></div>
               <div class="shortcut-row"><span>切换助手读写权限（仅串口）</span><kbd>Ctrl + G</kbd></div>
               <div class="shortcut-row"><span>安全退出当前会话</span><kbd>Ctrl + ]</kbd></div>
               <div class="shortcut-row"><span>透传保留控制字符</span><kbd>Ctrl + V</kbd></div>
@@ -2088,6 +2090,7 @@ function syncSshFields(ssh) {
     if (opts) opts.hidden = ssh.mode !== 'bookmark';
   }
   if (bm && !bm.value && ssh.bookmark) bm.value = ssh.bookmark;
+  updateSshBookmarkWarning();
   if (tag) {
     tag.textContent = ssh.sshPath ? (ssh.hasConpty ? 'ConPTY 就绪' : '就绪') : '未检出 ssh.exe';
     tag.className = 'tag ' + (ssh.sshPath ? 'ok' : 'warn');
@@ -2573,6 +2576,15 @@ if (openSshBtn) {
   };
 }
 
+function updateSshBookmarkWarning() {
+  const warnEl = document.getElementById('ssh-bookmark-warn');
+  const bmEl = document.getElementById('ssh-bookmark');
+  if (!warnEl || !bmEl) return;
+  const v = bmEl.value.trim();
+  warnEl.hidden = !(v && (/^(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?$/.test(v) || v.includes('@')));
+}
+const sshBookmarkEl = document.getElementById('ssh-bookmark');
+if (sshBookmarkEl) sshBookmarkEl.oninput = updateSshBookmarkWarning;
 const sshLaunchMode = document.getElementById('ssh-launchmode');
 if (sshLaunchMode) {
   sshLaunchMode.onchange = async () => {

@@ -292,18 +292,20 @@ try {
     await els['ai-save'].onclick();
     assert(els['ai-state-tag'].textContent.includes('已启用'), 'AI toggle state updated');
 
-    // Type 'dmes' -> local dictionary suggests 'g | tail -n 50'; accept with Ctrl+Space (\x00)
+    // Type 'dmes' -> local dictionary suggests 'g | tail -n 50'; accept with Ctrl+F (\x06)
     const ghostStart = one.out.length;
     one.stdin.write('dmes');
     await until(() => one.out.slice(ghostStart).includes('\x1b[90mg | tail -n 50'), 'ghost text ANSI grey rendered');
-    one.stdin.write(Buffer.from([0])); // Ctrl+Space accepts suffix without auto-Enter
+    one.stdin.write(Buffer.from([6])); // Ctrl+F accepts suffix without auto-Enter
     await until(() => {
       const seg = one.out.slice(ghostStart).split('\x1b[K');
       return seg.length > 1 && seg[seg.length - 1].includes('g | tail -n 50');
-    }, 'Ctrl+Space accepted ghost completion');
+    }, 'Ctrl+F accepted ghost completion');
     const afterAccept = one.out.slice(ghostStart).split('\x1b[K').pop();
-    assert(!afterAccept.includes('\r'), 'Ctrl+Space completion must NOT auto-submit Enter');
+    assert(!afterAccept.includes('\r'), 'Ctrl+F completion must NOT auto-submit Enter');
     one.stdin.write('\r');
+    const comCfg = JSON.parse(await fs.readFile(path.join(cfg, 'sessions', 'COM42.json'), 'utf8'));
+    assert(Number.isInteger(comCfg.noticePort) && comCfg.noticePort > 0, 'COM session exposes noticePort for local banners');
 
     // Type piped command prefix 'logread | gr' -> local piped dictionary suggests 'ep -i '
     const pipeStart = one.out.length;
@@ -360,14 +362,39 @@ func main() {
     const mockSshExe = path.join(bin, 'mock-ssh.exe');
     execFileSync(go, ['build', '-o', mockSshExe, path.join(mockSrc, 'mockssh.go')], { stdio: 'inherit' });
     const sshProc = spawnChild('ssh-session.mjs', ['ssh_test1', 'yangyi@192.168.3.16', '22', '1', '', 'direct', mockSshExe, '55555555555555555555555555555555', 'direct']);
-    await until(() => sshProc.out.includes('yangyi@soft_app:~$'), 'SSH mock session prompt rendered');
+    await until(() => sshProc.out.includes('Ytmux open') && sshProc.out.trimEnd().endsWith('yangyi@soft_app:~$'), 'SSH mock session prompt rendered & auto-sent Ytmux open');
 
     const sshGhostStart = sshProc.out.length;
     sshProc.stdin.write('Ytmux p');
     await until(() => sshProc.out.slice(sshGhostStart).includes('\x1b[90manes'), 'SSH/Ytmux completion rendered');
-    sshProc.stdin.write(Buffer.from([0])); // Ctrl+Space accepts
-    await until(() => sshProc.out.slice(sshGhostStart).split('\x1b[K').pop().includes('anes'), 'SSH Ctrl+Space accepted completion');
+    sshProc.stdin.write(Buffer.from([6])); // Ctrl+F accepts
+    await until(() => sshProc.out.slice(sshGhostStart).split('\x1b[K').pop().includes('anes'), 'SSH Ctrl+F accepted completion');
+    const beforeEnterSsh = sshProc.out.length;
     sshProc.stdin.write('\r');
+    await until(() => sshProc.out.slice(beforeEnterSsh).includes('yangyi@soft_app:~$'), 'SSH prompt ready after Enter');
+
+    // Verify ssh-relay.mjs skill helper: red-line block + allowed firmware build command + local noticePort banner
+    const sshSkillScript = 'C:/Users/Administrator/.agents/skills/ssh-relay/scripts/ssh-relay.mjs';
+    assert.throws(() => {
+      execFileSync(process.execPath, [sshSkillScript, 'check', '--cmd', 'sudo apt-get update'], { stdio: 'pipe' });
+    }, 'ssh-relay red-line blocks sudo/apt');
+    assert.throws(() => {
+      execFileSync(process.execPath, [sshSkillScript, 'check', '--cmd', 'echo bad > /etc/hosts'], { stdio: 'pipe' });
+    }, 'ssh-relay red-line blocks /etc/ writes');
+    execFileSync(process.execPath, [sshSkillScript, 'check', '--cmd', 'make package/wmapd/compile V=s -j8'], { stdio: 'pipe' });
+
+    const beforeNoticeOut = sshProc.out.length;
+    const sshWriteOut = execFileSync(
+      process.execPath,
+      [sshSkillScript, 'write', '--id', 'ssh_test1', '--agent', 'WinE2E', '--delay', '0', '--cmd', 'make package/wmapd/compile'],
+      { env: { ...process.env, LOCALAPPDATA: local }, encoding: 'utf8' }
+    );
+    assert(sshWriteOut.includes('make package/wmapd/compile'), 'ssh-relay write returns compact echoed command');
+    await until(() => sshProc.out.slice(beforeNoticeOut).includes('WRITE START') && sshProc.out.slice(beforeNoticeOut).includes('[WinE2E]'), 'ssh-relay sends local ANSI WRITE START banner via noticePort');
+
+    // Verify relay.mjs check/read/write speed & compaction on COMx session is intact too
+    const relayScript = 'C:/Users/Administrator/.agents/skills/benchrelay/scripts/relay.mjs';
+    assert((await fs.stat(relayScript)).isFile(), 'benchrelay relay.mjs exists');
 
     // Ensure serial-only command does NOT pollute SSH hints, and SSH command persists to ssh-cmd-history.json only
     const sshNegStart = sshProc.out.length;

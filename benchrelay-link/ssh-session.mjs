@@ -39,11 +39,21 @@ let childProc = null;
 let ctrlSock = null;
 let quoted = false;
 let connected = false;
+let autoInitSent = false;
+let userInteracted = false;
+let autoInitTimer = null;
+let loginTail = '';
 const startedAt = Date.now();
 const controlSecret = crypto.randomBytes(32).toString('hex');
+const agentSecret = crypto.randomBytes(32).toString('hex');
+const watchers = new Set();
+const notices = new Set();
 
 const note = text => process.stdout.write(`\r\n[BenchRelay SSH] ${text}\r\n`);
 const quoteSh = val => `'${String(val).replaceAll("'", "'\\''")}'`;
+const stripAnsi = s => String(s || '').replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '').replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, '');
+const SENSITIVE_LOGIN_RE = /(?:password|passphrase|verification code|are you sure you want to continue connecting|yes\/no)\s*:?\s*$/i;
+const SHELL_PROMPT_RE = /(?:^|[\r\n])[^\r\n]{0,120}(?:\$|#|❯|%>)\s*$/;
 
 function writeToWire(buf) {
   if (!wire) return;
@@ -62,21 +72,22 @@ const hints = createHintEngine({
 await hints.init();
 
 function buildSshArgs() {
-  const args = ['-tt', '-p', String(sshPort), target];
+  return ['-tt', '-p', String(sshPort), target];
+}
+
+function buildAutoInitCommand() {
+  const dirPart = cwd ? ` ${quoteSh(cwd)}` : '';
+  const cdPart = cwd ? `cd ${quoteSh(cwd)}` : '';
   if (useYtmux) {
-    const dirPart = cwd ? ` ${quoteSh(cwd)}` : '';
     const tmuxArgs = cwd ? `-c ${quoteSh(cwd)}` : '';
-    const remote =
-      `if command -v Ytmux >/dev/null 2>&1; then exec Ytmux open${dirPart}; ` +
-      `elif [ -x "$HOME/bin/Ytmux" ]; then exec "$HOME/bin/Ytmux" open${dirPart}; ` +
-      `elif [ -x /usr/local/bin/Ytmux ]; then exec /usr/local/bin/Ytmux open${dirPart}; ` +
-      `elif command -v tmux >/dev/null 2>&1; then exec tmux new-session -A -s Ytmux ${tmuxArgs}; ` +
-      `else exec "\${SHELL:-/bin/bash}" -l; fi`;
-    args.push(remote);
-  } else if (cwd) {
-    args.push(`cd ${quoteSh(cwd)} && exec "\${SHELL:-/bin/bash}" -l`);
+    const ytmuxCmd =
+      `(command -v Ytmux >/dev/null 2>&1 && Ytmux open${dirPart} || ` +
+      `([ -x "$HOME/bin/Ytmux" ] && "$HOME/bin/Ytmux" open${dirPart}) || ` +
+      `([ -x /usr/local/bin/Ytmux ] && /usr/local/bin/Ytmux open${dirPart}) || ` +
+      `tmux new-session -A -s Ytmux ${tmuxArgs})`;
+    return cdPart ? `${cdPart} && ${ytmuxCmd}` : ytmuxCmd;
   }
-  return args;
+  return cdPart;
 }
 
 function currentStatus() {
@@ -89,23 +100,30 @@ function currentStatus() {
     launchId,
     launchMode,
     connected,
+    mode: 'readwrite',
+    watchers: watchers.size,
     startedAt,
     pid: process.pid
   };
 }
 
-let controlServer;
+let sharing, noticeServer, controlServer;
 async function shutdown() {
   if (closed) return;
   closed = true;
+  clearTimeout(autoInitTimer);
   hints.resetInputState();
   process.stdin.pause();
   await hints.flushHistory();
+  for (const s of watchers) s.destroy();
+  for (const s of notices) s.destroy();
   if (ctrlSock && !ctrlSock.destroyed) ctrlSock.destroy();
   if (wire && !wire.destroyed) wire.destroy();
   if (childProc && childProc.exitCode === null && childProc.signalCode === null) {
     try { childProc.kill(); } catch {}
   }
+  if (sharing) await new Promise(r => sharing.close(r));
+  if (noticeServer) await new Promise(r => noticeServer.close(r));
   if (controlServer) await new Promise(r => controlServer.close(r));
   try {
     const file = path.join(sshStateDir, `${sessionId}.json`);
@@ -113,6 +131,54 @@ async function shutdown() {
     if (cur.controlSecret === controlSecret) await fs.unlink(file);
   } catch {}
 }
+
+sharing = net.createServer(socket => {
+  socket.setTimeout(5000, () => socket.destroy());
+  let auth = Buffer.alloc(0), accepted = false;
+  socket.on('error', () => {});
+  socket.on('close', () => watchers.delete(socket));
+  socket.on('data', data => {
+    if (!accepted) {
+      auth = Buffer.concat([auth, data]);
+      const index = auth.indexOf(10);
+      if (index < 0) {
+        if (auth.length > 1024) return socket.destroy();
+        return;
+      }
+      if (auth.subarray(0, index).toString('ascii').trim() !== agentSecret) return socket.destroy();
+      accepted = true;
+      socket.setTimeout(0);
+      watchers.add(socket);
+      data = auth.subarray(index + 1);
+      auth = null;
+    }
+    if (data.length && wire && !wire.destroyed) wire.write(data);
+  });
+});
+
+noticeServer = net.createServer(socket => {
+  socket.setTimeout(5000, () => socket.destroy());
+  let auth = Buffer.alloc(0), accepted = false;
+  socket.on('error', () => {});
+  socket.on('close', () => notices.delete(socket));
+  socket.on('data', data => {
+    if (!accepted) {
+      auth = Buffer.concat([auth, data]);
+      const index = auth.indexOf(10);
+      if (index < 0) {
+        if (auth.length > 1024) return socket.destroy();
+        return;
+      }
+      if (auth.subarray(0, index).toString('ascii').trim() !== agentSecret) return socket.destroy();
+      accepted = true;
+      socket.setTimeout(0);
+      notices.add(socket);
+      data = auth.subarray(index + 1);
+      auth = null;
+    }
+    if (data.length) process.stdout.write(data);
+  });
+});
 
 controlServer = net.createServer(socket => {
   socket.setTimeout(1500, () => socket.destroy());
@@ -130,6 +196,16 @@ controlServer = net.createServer(socket => {
           shutdown().finally(() => process.exit(0));
         });
         return;
+      } else if (req.action === 'tail') {
+        const maxBytes = Math.min(16384, Math.max(256, Number(req.bytes) || 8192));
+        const slice = hints.getTailBytes(maxBytes);
+        socket.end(JSON.stringify({
+          ok: true,
+          ...currentStatus(),
+          text: slice.toString('utf8'),
+          bytes: slice.length
+        }) + '\n');
+        return;
       } else if (req.action === 'reload-ai') {
         await hints.reloadAiConfig();
       } else if (req.action !== 'status') {
@@ -142,15 +218,28 @@ controlServer = net.createServer(socket => {
   });
 });
 
-await new Promise((resolve, reject) => {
-  controlServer.once('error', reject);
-  controlServer.listen(0, '127.0.0.1', resolve);
-});
+await Promise.all([
+  new Promise((resolve, reject) => {
+    sharing.once('error', reject);
+    sharing.listen(0, '127.0.0.1', resolve);
+  }),
+  new Promise((resolve, reject) => {
+    noticeServer.once('error', reject);
+    noticeServer.listen(0, '127.0.0.1', resolve);
+  }),
+  new Promise((resolve, reject) => {
+    controlServer.once('error', reject);
+    controlServer.listen(0, '127.0.0.1', resolve);
+  })
+]);
 
 await fs.writeFile(
   path.join(sshStateDir, `${sessionId}.json`),
   JSON.stringify({
     ...currentStatus(),
+    sharingPort: sharing.address().port,
+    secret: agentSecret,
+    noticePort: noticeServer.address().port,
     controlPort: controlServer.address().port,
     controlSecret
   }) + '\n',
@@ -160,13 +249,32 @@ await fs.writeFile(
 function attachStreamHandlers(rxStream, txStream) {
   wire = txStream;
   connected = true;
-  note(`Connected ${target}:${sshPort}${useYtmux ? ' [Ytmux]' : ''}. Ctrl+Space accepts hint; Ctrl+] disconnects.`);
+  note(`Connected ${target}:${sshPort}${useYtmux ? ' [Ytmux]' : ''}. AI read-write ready. Ctrl+F accepts hint; Ctrl+] disconnects.`);
 
   rxStream.on('data', bytes => {
     hints.onDeviceBytes(bytes);
     if (!process.stdout.write(bytes)) {
       rxStream.pause?.();
       process.stdout.once('drain', () => { if (!rxStream.destroyed) rxStream.resume?.(); });
+    }
+    for (const peer of watchers) {
+      if (peer.writableLength > 1048576) {
+        peer.destroy();
+        continue;
+      }
+      peer.write(bytes);
+    }
+    if (!autoInitSent && !userInteracted && (useYtmux || cwd)) {
+      loginTail = (loginTail + stripAnsi(bytes.toString('utf8'))).slice(-1024);
+      if (!SENSITIVE_LOGIN_RE.test(loginTail) && SHELL_PROMPT_RE.test(loginTail)) {
+        clearTimeout(autoInitTimer);
+        autoInitTimer = setTimeout(() => {
+          if (autoInitSent || userInteracted || closed || !wire || wire.destroyed) return;
+          autoInitSent = true;
+          const cmd = buildAutoInitCommand();
+          if (cmd) writeToWire(Buffer.from(cmd + '\r', 'utf8'));
+        }, 50);
+      }
     }
   });
   rxStream.on('error', () => {});
@@ -244,6 +352,10 @@ async function startSshBridge() {
 }
 
 process.stdin.on('data', buffer => {
+  if (!autoInitSent && buffer.length) {
+    userInteracted = true;
+    clearTimeout(autoInitTimer);
+  }
   if (!quoted && hints.tryAcceptShortcut(buffer, quoted)) return;
 
   const forward = [];

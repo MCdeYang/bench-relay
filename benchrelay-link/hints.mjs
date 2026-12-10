@@ -594,14 +594,14 @@ export function createHintEngine({ mode, targetId, configDir, configFile, writeD
   }
 
   function tryAcceptShortcut(buffer, quoted) {
-    // Ctrl+Space (0x00) accepts inline suggestion without auto-submitting Enter
+    // Ctrl+F (0x06) accepts inline suggestion without auto-submitting Enter
     if (
       aiConfig.enabled &&
       ghostSuffix &&
       cursorAtEnd &&
       !quoted &&
       buffer.length === 1 &&
-      buffer[0] === 0
+      buffer[0] === 6
     ) {
       const accept = ghostSuffix;
       clearGhost();

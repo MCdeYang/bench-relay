@@ -34,6 +34,7 @@ const startedAt = Date.now();
 const controlSecret = crypto.randomBytes(32).toString('hex');
 const agentSecret = crypto.randomBytes(32).toString('hex');
 const watchers = new Set();
+const notices = new Set();
 
 const hints = createHintEngine({
   mode: 'serial',
@@ -110,7 +111,7 @@ async function endBridge() {
   }
 }
 
-let sharing, control;
+let sharing, control, noticeServer;
 async function shutdown() {
   if (closed) return;
   closed = true;
@@ -119,7 +120,9 @@ async function shutdown() {
   await hints.flushHistory();
   await endBridge();
   for (const socket of watchers) socket.destroy();
+  for (const socket of notices) socket.destroy();
   if (sharing) await new Promise(resolve => sharing.close(resolve));
+  if (noticeServer) await new Promise(resolve => noticeServer.close(resolve));
   if (control) await new Promise(resolve => control.close(resolve));
   try {
     const file = path.join(state, `${com}.json`);
@@ -141,9 +144,11 @@ sharing = net.createServer(socket => {
   socket.on('data', data => {
     if (!accepted) {
       auth = Buffer.concat([auth, data]);
-      if (auth.length > 1024) return socket.destroy();
       const index = auth.indexOf(10);
-      if (index < 0) return;
+      if (index < 0) {
+        if (auth.length > 1024) return socket.destroy();
+        return;
+      }
       if (auth.subarray(0, index).toString('ascii').trim() !== agentSecret) return socket.destroy();
       accepted = true;
       socket.setTimeout(0);
@@ -158,6 +163,35 @@ sharing = net.createServer(socket => {
 await new Promise((resolve, reject) => {
   sharing.once('error', reject);
   sharing.listen(0, '127.0.0.1', resolve);
+});
+
+noticeServer = net.createServer(socket => {
+  socket.setTimeout(5000, () => socket.destroy());
+  let auth = Buffer.alloc(0), accepted = false;
+  socket.on('error', () => {});
+  socket.on('close', () => notices.delete(socket));
+  socket.on('data', data => {
+    if (!accepted) {
+      auth = Buffer.concat([auth, data]);
+      const index = auth.indexOf(10);
+      if (index < 0) {
+        if (auth.length > 1024) return socket.destroy();
+        return;
+      }
+      if (auth.subarray(0, index).toString('ascii').trim() !== agentSecret) return socket.destroy();
+      accepted = true;
+      socket.setTimeout(0);
+      notices.add(socket);
+      data = auth.subarray(index + 1);
+      auth = null;
+    }
+    if (data.length) process.stdout.write(data);
+  });
+});
+
+await new Promise((resolve, reject) => {
+  noticeServer.once('error', reject);
+  noticeServer.listen(0, '127.0.0.1', resolve);
 });
 
 control = net.createServer(socket => {
@@ -215,6 +249,7 @@ await fs.writeFile(
   JSON.stringify({
     port: sharing.address().port,
     secret: agentSecret,
+    noticePort: noticeServer.address().port,
     controlPort: control.address().port,
     controlSecret,
     launchId,

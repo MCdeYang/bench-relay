@@ -15,7 +15,9 @@ const configDir = path.join(local, 'BenchRelayClean');
 const configFile = path.join(configDir, 'settings.json');
 const token = crypto.randomBytes(24).toString('hex');
 const historyFile = path.join(configDir, 'history.json');
+const sshHistoryFile = path.join(configDir, 'ssh-history.json');
 let historyQueue = Promise.resolve();
+let sshHistoryQueue = Promise.resolve();
 
 async function readHistory() {
   try {
@@ -77,6 +79,83 @@ async function remember(data) {
       id: found?.id || crypto.randomBytes(12).toString('hex'),
       com: data.com,
       baud: data.baud,
+      mode: data.mode,
+      bookmark
+    };
+    return [entry, ...items.filter(x => x.id !== entry.id)].slice(0, 30);
+  });
+}
+
+async function readSshHistory() {
+  try {
+    const value = JSON.parse(await fs.readFile(sshHistoryFile, 'utf8'));
+    if (!Array.isArray(value) || value.length > 30) throw Error('Invalid SSH history file');
+    return value.map(entry => {
+      if (
+        !entry ||
+        !/^[-a-f0-9]{24}$/.test(entry.id) ||
+        !/^[A-Za-z0-9._-]+(?:@[A-Za-z0-9._:-]+)?$/.test(entry.target || '') ||
+        !Number.isInteger(entry.port) ||
+        entry.port < 1 ||
+        entry.port > 65535 ||
+        !['direct', 'bookmark'].includes(entry.mode) ||
+        typeof entry.bookmark !== 'string' ||
+        entry.bookmark.length > 120 ||
+        /[\x00-\x1f]/.test(entry.bookmark) ||
+        (entry.mode === 'bookmark' && !entry.bookmark.trim())
+      ) {
+        throw Error('Invalid SSH history entry');
+      }
+      return {
+        id: entry.id,
+        alias: typeof entry.alias === 'string' ? entry.alias.slice(0, 40) : '',
+        target: entry.target,
+        port: entry.port,
+        useYtmux: entry.useYtmux !== false,
+        cwd: typeof entry.cwd === 'string' ? entry.cwd : '',
+        mode: entry.mode,
+        bookmark: entry.mode === 'bookmark' ? entry.bookmark : ''
+      };
+    });
+  } catch (e) {
+    if (e.code === 'ENOENT') return [];
+    throw Error('SSH history cannot be read.');
+  }
+}
+
+function updateSshHistory(change) {
+  const work = sshHistoryQueue.then(async () => {
+    const items = await readSshHistory();
+    const next = change(items);
+    await fs.mkdir(configDir, { recursive: true });
+    const tmp = `${sshHistoryFile}.${crypto.randomBytes(8).toString('hex')}.tmp`;
+    try {
+      await fs.writeFile(tmp, JSON.stringify(next), { mode: 0o600, flag: 'wx' });
+      await fs.rename(tmp, sshHistoryFile);
+    } finally {
+      await fs.unlink(tmp).catch(() => {});
+    }
+  });
+  sshHistoryQueue = work.catch(() => {});
+  return work;
+}
+
+async function rememberSsh(data) {
+  await updateSshHistory(items => {
+    const bookmark = data.mode === 'bookmark' ? data.bookmark.trim() : '';
+    const alias = String(data.alias || '').trim().slice(0, 40);
+    const cwd = String(data.cwd || '').trim();
+    const useYtmux = data.useYtmux !== false;
+    const found = items.find(
+      x => x.target === data.target && x.port === data.port && x.useYtmux === useYtmux && x.cwd === cwd && x.mode === data.mode && x.bookmark === bookmark
+    );
+    const entry = {
+      id: found?.id || crypto.randomBytes(12).toString('hex'),
+      alias: alias || found?.alias || '',
+      target: data.target,
+      port: data.port,
+      useYtmux,
+      cwd,
       mode: data.mode,
       bookmark
     };
@@ -423,7 +502,7 @@ async function listActiveSshSessions() {
   return results.filter(Boolean).sort((a, b) => (b.startedAt || 0) - (a.startedAt || 0));
 }
 
-async function launchSsh(target, sshPort, useYtmux, cwd, launchId) {
+async function buildSshInlineCmd(target, sshPort, useYtmux, cwd) {
   const cleanTarget = String(target || '').trim();
   if (!/^[A-Za-z0-9._-]+(?:@[A-Za-z0-9._:-]+)?$/.test(cleanTarget)) {
     throw Error('请输入有效的 SSH 目标，例如 yangyi@192.168.3.16。');
@@ -433,16 +512,11 @@ async function launchSsh(target, sshPort, useYtmux, cwd, launchId) {
     throw Error('SSH 端口必须在 1 到 65535 之间。');
   }
   const cleanCwd = String(cwd || '').replace(/[\r\n\x00-\x1f\x7f]/g, '').trim();
-  const [mobaInfo, sshExe, conptyExe] = await Promise.all([findMoba(), findSsh(), findConptyExe()]);
-  if (!mobaInfo.path) throw Error('未检测到 MobaXterm，请在「环境与组件」中配置路径。');
+  const [sshExe, conptyExe] = await Promise.all([findSsh(), findConptyExe()]);
   if (!sshExe) throw Error('未检测到 OpenSSH (ssh.exe)。');
-
   const sessionId = 'ssh_' + crypto.randomBytes(6).toString('hex');
-  const scripts = path.join(configDir, 'scripts');
-  await fs.mkdir(scripts, { recursive: true });
-  const file = path.join(scripts, `${crypto.randomBytes(10).toString('hex')}.sh`);
-
-  const cmd = [
+  const launchId = crypto.randomBytes(16).toString('hex');
+  const args = [
     process.execPath,
     path.join(dir, 'ssh-session.mjs'),
     sessionId,
@@ -454,6 +528,43 @@ async function launchSsh(target, sshPort, useYtmux, cwd, launchId) {
     sshExe,
     launchId,
     'direct'
+  ].map((v, i) => (i === 0 ? quote(unixPath(v)) : quote(v.replaceAll('\\', '/')))).join(' ');
+  const inline = `saved=$(stty -g 2>/dev/null); read -r _r _c < <(stty size 2>/dev/null || echo "32 120"); stty raw -echo 2>/dev/null; BENCHRELAY_COLS="\${_c:-120}" BENCHRELAY_ROWS="\${_r:-32}" ${args}; stty "$saved" 2>/dev/null`;
+  return { cleanTarget, portNum, cleanCwd, sshExe, conptyExe, inline };
+}
+
+async function launchSsh(target, sshPort, useYtmux, cwd, mode, bookmark, launchId) {
+  const { cleanTarget, portNum, cleanCwd, sshExe, conptyExe } = await buildSshInlineCmd(target, sshPort, useYtmux, cwd);
+  const mobaInfo = await findMoba();
+  if (!mobaInfo.path) throw Error('未检测到 MobaXterm，请在「环境与接入」中配置路径。');
+
+  const scripts = path.join(configDir, 'scripts');
+  await fs.mkdir(scripts, { recursive: true });
+  let file;
+  if (mode === 'bookmark') {
+    if (typeof bookmark !== 'string' || !bookmark.trim() || bookmark.length > 120 || /[\x00-\x1f]/.test(bookmark)) {
+      throw Error('请输入 MobaXterm 中已保存的自定义脚本会话名称。');
+    }
+    ({ pending: file } = await bookmarkSetup());
+  } else if (mode === 'direct') {
+    file = path.join(scripts, `${crypto.randomBytes(10).toString('hex')}.sh`);
+  } else {
+    throw Error('Invalid SSH launch mode.');
+  }
+
+  const sessionId = 'ssh_' + crypto.randomBytes(6).toString('hex');
+  const cmd = [
+    process.execPath,
+    path.join(dir, 'ssh-session.mjs'),
+    sessionId,
+    cleanTarget,
+    String(portNum),
+    useYtmux ? '1' : '0',
+    cleanCwd,
+    conptyExe,
+    sshExe,
+    launchId,
+    mode
   ].map((v, i) => (i === 0 ? quote(unixPath(v)) : quote(v.replaceAll('\\', '/')))).join(' ');
 
   const script = [
@@ -470,8 +581,19 @@ async function launchSsh(target, sshPort, useYtmux, cwd, launchId) {
     ''
   ].join('\n');
 
-  await fs.writeFile(file, script, { mode: 0o600, flag: 'wx' });
-  const child = spawn(mobaInfo.path, ['-newtab', 'bash ' + quote(unixPath(file))], { detached: true, stdio: 'ignore' });
+  try {
+    await fs.writeFile(file, script, { mode: 0o600, flag: 'wx' });
+  } catch (e) {
+    if (e.code === 'EEXIST') {
+      throw Error('存在尚未启动的已保存会话请求，请先在 MobaXterm 运行或清除待启动请求。');
+    }
+    throw e;
+  }
+
+  const args = mode === 'bookmark'
+    ? ['-bookmark', bookmark.trim()]
+    : ['-newtab', 'bash ' + quote(unixPath(file))];
+  const child = spawn(mobaInfo.path, args, { detached: true, stdio: 'ignore' });
   try {
     await new Promise((resolve, reject) => {
       child.once('spawn', resolve);
@@ -482,7 +604,7 @@ async function launchSsh(target, sshPort, useYtmux, cwd, launchId) {
     throw e;
   }
   child.unref();
-  return { id: sessionId, target: cleanTarget, port: portNum, useYtmux: Boolean(useYtmux) };
+  return { id: sessionId, target: cleanTarget, port: portNum, useYtmux: Boolean(useYtmux), mode };
 }
 
 async function listActiveSessions() {
@@ -612,10 +734,13 @@ const server = http.createServer(async (req, res) => {
           hasKey: Boolean(aiCfg.apiKey)
         },
         ssh: {
+          alias: sshCfg.alias || '',
           target: sshCfg.target || '',
           port: Number.isInteger(sshCfg.port) ? sshCfg.port : 22,
           useYtmux: sshCfg.useYtmux !== false,
           cwd: sshCfg.cwd || '',
+          mode: sshCfg.mode === 'bookmark' ? 'bookmark' : 'direct',
+          bookmark: sshCfg.bookmark || '',
           sshPath,
           hasConpty: conptyExe !== 'direct'
         },
@@ -856,16 +981,73 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
+    if (req.method === 'GET' && url.pathname === '/api/ssh/history') {
+      await sshHistoryQueue;
+      const history = await readSshHistory();
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify({ history }));
+      return;
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/ssh/history/edit') {
+      const data = await readJsonBody(req, 4096);
+      const id = data.id;
+      const target = String(data.target || '').trim();
+      const portNum = Number(data.port || 22);
+      const useYtmux = data.useYtmux !== false;
+      const cwd = String(data.cwd || '').replace(/[\r\n\x00-\x1f\x7f]/g, '').trim();
+      const alias = String(data.alias || '').replace(/[\r\n\x00-\x1f\x7f]/g, '').trim().slice(0, 40);
+      const mode = data.mode;
+      if (
+        typeof id !== 'string' ||
+        !/^[a-f0-9]{24}$/.test(id) ||
+        !/^[A-Za-z0-9._-]+(?:@[A-Za-z0-9._:-]+)?$/.test(target) ||
+        !Number.isInteger(portNum) || portNum < 1 || portNum > 65535 ||
+        !['direct', 'bookmark'].includes(mode)
+      ) {
+        throw Error('请检查 SSH 目标、端口和打开方式。');
+      }
+      const bookmark = mode === 'bookmark' && typeof data.bookmark === 'string' ? data.bookmark.trim() : '';
+      if (mode === 'bookmark' && (!bookmark || bookmark.length > 120 || /[\x00-\x1f]/.test(bookmark))) {
+        throw Error('请输入 MobaXterm 中已保存的自定义脚本会话名称。');
+      }
+      await updateSshHistory(items => {
+        if (!items.some(x => x.id === id)) throw Error('该 SSH 历史记录已不存在。');
+        return items.map(x => (x.id === id ? { id, alias, target, port: portNum, useYtmux, cwd, mode, bookmark } : x));
+      });
+      res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ ok: true }));
+      return;
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/ssh/history/delete') {
+      const { id } = await readJsonBody(req);
+      if (typeof id !== 'string' || !/^[-a-f0-9]{24}$/.test(id)) throw Error('Invalid SSH history entry.');
+      await updateSshHistory(items => items.filter(x => x.id !== id));
+      res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ ok: true }));
+      return;
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/ssh/command') {
+      const data = await readJsonBody(req, 4096);
+      const { inline } = await buildSshInlineCmd(data.target, data.port, data.useYtmux !== false, data.cwd);
+      res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ ok: true, command: inline }));
+      return;
+    }
+
     if (req.method === 'POST' && url.pathname === '/api/ssh/open') {
       const data = await readJsonBody(req, 4096);
       const target = String(data.target || '').trim();
       const portNum = Number(data.port || 22);
       const useYtmux = data.useYtmux !== false;
       const cwd = String(data.cwd || '').replace(/[\r\n\x00-\x1f\x7f]/g, '').trim();
+      const alias = String(data.alias || '').replace(/[\r\n\x00-\x1f\x7f]/g, '').trim().slice(0, 40);
+      const mode = data.mode || 'direct';
+      const bookmark = mode === 'bookmark' ? String(data.bookmark || '').trim() : '';
       const launchId = crypto.randomBytes(16).toString('hex');
-      const launched = await launchSsh(target, portNum, useYtmux, cwd, launchId);
-      await saveConfig({ ...config, ssh: { target: launched.target, port: launched.port, useYtmux, cwd } }).catch(() => {});
-      res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ ok: true, session: launched }));
+      const launched = await launchSsh(target, portNum, useYtmux, cwd, mode, bookmark, launchId);
+      await saveConfig({ ...config, ssh: { alias, target: launched.target, port: launched.port, useYtmux, cwd, mode, bookmark } }).catch(() => {});
+      let historySaved = true;
+      try { await rememberSsh({ alias, target: launched.target, port: launched.port, useYtmux, cwd, mode, bookmark }); } catch { historySaved = false; }
+      res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ ok: true, historySaved, launchId, session: launched }));
       return;
     }
 

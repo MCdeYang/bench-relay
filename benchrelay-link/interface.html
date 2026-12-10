@@ -428,17 +428,47 @@ body {
   animation-delay: 0.04s;
 }
 
+.single-col {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 740px;
+  width: 100%;
+}
+
 .workspace-grid {
   display: grid;
-  grid-template-columns: minmax(320px, 1.15fr) minmax(300px, 1fr);
+  grid-template-columns: 1fr;
   gap: 12px;
-  align-items: start;
 }
 
 .stack-col {
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+
+.seg-tabs {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: var(--radius-sm);
+  background: var(--tonal-3);
+  border: 1px solid var(--border);
+  gap: 3px;
+}
+.seg-tab {
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+  color: var(--text-2);
+  padding: 5px 12px;
+  font-size: 12px;
+  border-radius: calc(var(--radius-sm) - 2px);
+}
+.seg-tab.active {
+  background: var(--tonal-2);
+  color: var(--text);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14);
 }
 
 /* Smoked Obsidian / Porcelain Optical Card */
@@ -1102,21 +1132,29 @@ details summary {
       <div id="nav-indicator" class="nav-indicator" aria-hidden="true"></div>
       <button type="button" class="nav-btn active" data-nav="workspace">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="m7 9 3 3-3 3m5 0h5"/></svg>
-        <span>连接工作台</span>
+        <span>串口连接</span>
+      </button>
+      <button type="button" class="nav-btn" data-nav="ssh">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 9h8M8 13h5M8 17h3"/></svg>
+        <span>SSH · Tmux</span>
       </button>
       <button type="button" class="nav-btn" data-nav="sessions">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 12h4l2-5 4 10 2-5h4"/><circle cx="4" cy="12" r="1.5"/><circle cx="20" cy="12" r="1.5"/></svg>
-        <span>活跃桥梁</span>
+        <span>桥梁与权限</span>
         <span id="nav-sessions-count" class="nav-count">0</span>
       </button>
       <button type="button" class="nav-btn" data-nav="history">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
-        <span>最近连接</span>
+        <span>最近记录</span>
         <span id="nav-history-count" class="nav-count">0</span>
+      </button>
+      <button type="button" class="nav-btn" data-nav="ai">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 3v3m0 12v3M3 12h3m12 0h3M5.6 5.6l2.1 2.1m8.6 8.6 2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/></svg>
+        <span>命令行提示</span>
       </button>
       <button type="button" class="nav-btn" data-nav="settings">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1Z"/></svg>
-        <span>环境与组件</span>
+        <span>环境与接入</span>
         <span id="nav-settings-dot" class="nav-dot" hidden></span>
       </button>
     </nav>
@@ -1155,256 +1193,411 @@ details summary {
         </div>
       </div>
 
-      <!-- View: Workspace -->
+      <!-- View: 1. Serial Connection (Single Column) -->
       <section id="view-workspace" class="view">
-        <div class="workspace-grid">
-          <div class="stack-col">
-            <div class="card">
-              <div class="card-head">
-                <h2 class="card-title">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m7 9 3 3-3 3m5 0h5"/></svg>
-                  新建串口连接
-                </h2>
-                <span id="port-count-tag" class="tag">0 个在线端口</span>
-              </div>
+        <div class="single-col">
+          <div class="card">
+            <div class="card-head">
+              <h2 class="card-title">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m7 9 3 3-3 3m5 0h5"/></svg>
+                新建串口连接
+              </h2>
+              <span id="port-count-tag" class="tag">0 个在线端口</span>
+            </div>
 
-              <div class="fields-2 field">
-                <div>
-                  <label for="com">串口设备 <button type="button" id="toggle-alias-btn" class="inline-link-btn">备注别名</button></label>
-                  <select id="com"></select>
-                </div>
-                <div>
-                  <label for="baud">波特率 <span class="label-hint">bps</span></label>
-                  <select id="baud">
-                    <option value="115200">115200 (常用)</option>
-                    <option value="9600">9600</option>
-                    <option value="19200">19200</option>
-                    <option value="38400">38400</option>
-                    <option value="57600">57600</option>
-                    <option value="74880">74880 (ESP)</option>
-                    <option value="230400">230400</option>
-                    <option value="460800">460800</option>
-                    <option value="921600">921600</option>
-                    <option value="1000000">1000000</option>
-                    <option value="1500000">1500000 (高速)</option>
-                    <option value="2000000">2000000</option>
-                    <option value="3000000">3000000</option>
-                    <option value="custom">自定义波特率…</option>
-                  </select>
-                </div>
+            <div class="fields-2 field">
+              <div>
+                <label for="com">串口设备 <button type="button" id="toggle-alias-btn" class="inline-link-btn">备注别名</button></label>
+                <select id="com"></select>
               </div>
-
-              <div id="alias-editor-row" class="subpanel" hidden style="margin-top:0;margin-bottom:10px">
-                <label for="port-alias-input">为当前串口添加设备备注 <span class="label-hint">留空清除</span></label>
-                <div class="input-group">
-                  <input id="port-alias-input" maxlength="40" placeholder="例如 主路由 U-Boot / DUT-A">
-                  <button type="button" id="save-port-alias" class="sm">保存</button>
-                </div>
-              </div>
-
-              <div id="baud-custom-wrap" class="field" hidden>
-                <label for="baud-custom">自定义波特率 <span class="label-hint">1 – 4,000,000</span></label>
-                <input id="baud-custom" type="number" min="1" max="4000000" placeholder="例如 1500000">
-              </div>
-
-              <div class="field">
-                <label for="launchmode">打开方式</label>
-                <select id="launchmode">
-                  <option value="direct">直接打开本地会话（推荐）</option>
-                  <option value="bookmark">使用已保存的自定义脚本会话</option>
+              <div>
+                <label for="baud">波特率 <span class="label-hint">bps</span></label>
+                <select id="baud">
+                  <option value="115200">115200 (常用)</option>
+                  <option value="9600">9600</option>
+                  <option value="19200">19200</option>
+                  <option value="38400">38400</option>
+                  <option value="57600">57600</option>
+                  <option value="74880">74880 (ESP)</option>
+                  <option value="230400">230400</option>
+                  <option value="460800">460800</option>
+                  <option value="921600">921600</option>
+                  <option value="1000000">1000000</option>
+                  <option value="1500000">1500000 (高速)</option>
+                  <option value="2000000">2000000</option>
+                  <option value="3000000">3000000</option>
+                  <option value="custom">自定义波特率…</option>
                 </select>
-              </div>
-
-              <div id="bookmark-options" class="subpanel" hidden>
-                <div class="field">
-                  <label for="bookmark">一级保存会话名称</label>
-                  <input id="bookmark" placeholder="例如 BenchRelay Link">
-                </div>
-                <div class="field">
-                  <label for="bookmark-command">MobaXterm 自定义脚本命令</label>
-                  <div class="input-group">
-                    <input id="bookmark-command" class="mono" readonly aria-label="保存会话脚本命令">
-                    <button type="button" id="copy-bookmark-cmd" class="sm">复制</button>
-                  </div>
-                </div>
-                <details>
-                  <summary>如何配置 MobaXterm 一级保存会话</summary>
-                  <p class="meta">在 MobaXterm 新建一级 <strong>Custom shell script</strong> 会话，粘贴上方命令并保存。切勿使用原生 Serial 会话。</p>
-                </details>
-                <div style="margin-top:10px">
-                  <button id="cancel-pending" type="button" class="sm">清除未启动的请求</button>
-                </div>
-              </div>
-
-              <div style="margin-top:14px">
-                <button id="open" class="primary full">打开本地会话</button>
               </div>
             </div>
 
-            <div class="card">
-              <div class="card-head">
-                <h2 class="card-title">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
-                  快速重连
-                </h2>
-                <button type="button" id="goto-history-quick" class="ghost sm">全部记录 →</button>
+            <div id="alias-editor-row" class="subpanel" hidden style="margin-top:0;margin-bottom:10px">
+              <label for="port-alias-input">为当前串口添加设备备注 <span class="label-hint">留空清除</span></label>
+              <div class="input-group">
+                <input id="port-alias-input" maxlength="40" placeholder="例如 主路由 U-Boot / DUT-A">
+                <button type="button" id="save-port-alias" class="sm">保存</button>
               </div>
-              <div id="quick-history-list" class="shortcut-list">
-                <div class="empty-state" style="padding:13px">暂无历史记录，打开连接后可在此一键重连。</div>
+            </div>
+
+            <div id="baud-custom-wrap" class="field" hidden>
+              <label for="baud-custom">自定义波特率 <span class="label-hint">1 – 4,000,000</span></label>
+              <input id="baud-custom" type="number" min="1" max="4000000" placeholder="例如 1500000">
+            </div>
+
+            <div class="field">
+              <label for="launchmode">打开方式</label>
+              <select id="launchmode">
+                <option value="direct">直接打开本地会话（推荐）</option>
+                <option value="bookmark">使用 Moba 已保存的自定义脚本会话</option>
+              </select>
+            </div>
+
+            <div id="bookmark-options" class="subpanel" hidden>
+              <div class="field">
+                <label for="bookmark">一级保存会话名称</label>
+                <input id="bookmark" placeholder="例如 BenchRelay Link">
               </div>
+              <div class="field">
+                <label for="bookmark-command">MobaXterm 自定义脚本会话命令（与 SSH 共用）</label>
+                <div class="input-group">
+                  <input id="bookmark-command" class="mono" readonly>
+                  <button type="button" id="copy-bookmark-cmd" class="sm">复制</button>
+                </div>
+              </div>
+              <div class="history-actions">
+                <button id="cancel-pending" type="button" class="sm">清除未启动的请求</button>
+              </div>
+            </div>
+
+            <div style="margin-top:14px">
+              <button id="open" class="primary full">打开串口会话</button>
             </div>
           </div>
 
-          <div class="stack-col">
-            <div class="card">
-              <div class="card-head">
-                <h2 class="card-title">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/></svg>
-                  助手权限 · 当前串口
-                </h2>
-                <span id="watchers-tag" class="tag">0 个共享客户端</span>
-              </div>
+          <div class="card">
+            <div class="card-head">
+              <h2 class="card-title">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+                串口快速重连
+              </h2>
+              <button type="button" id="goto-history-quick" class="ghost sm">全部记录 →</button>
+            </div>
+            <div id="quick-history-list" class="shortcut-list">
+              <div class="empty-state" style="padding:13px">暂无串口历史记录，连接后可在此一键重连。</div>
+            </div>
+          </div>
+        </div>
+      </section>
 
-              <div class="perm-box">
-                <div id="permission-status" class="perm-status-line" role="status">请选择连接</div>
-                <div class="perm-switch">
-                  <div id="perm-thumb" class="perm-thumb" aria-hidden="true"></div>
-                  <button id="perm-readonly" type="button">只读保护</button>
-                  <button id="perm-readwrite" type="button">允许读写</button>
-                </div>
-              </div>
-
-              <div class="field">
-                <label for="default-mode">新会话默认偏好</label>
-                <div class="pref-row">
-                  <select id="default-mode">
-                    <option value="readonly">只读（推荐）</option>
-                    <option value="readwrite">读写（每次连接仍需手动确认）</option>
-                  </select>
-                  <button id="save-default" type="button">保存偏好</button>
-                </div>
-              </div>
-
-              <details style="margin-top:9px">
-                <summary>安全与授权边界说明</summary>
-                <p class="meta">新连接始终以只读启动，偏好设置不会自动放行写入；切回只读会立即刷新桥接以丢弃待发送数据；用户键盘输入始终不受限制。</p>
-              </details>
+      <!-- View: 2. SSH / Ytmux (Single Column) -->
+      <section id="view-ssh" class="view" hidden>
+        <div class="single-col">
+          <div class="card">
+            <div class="card-head">
+              <h2 class="card-title">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3m5 0h5"/></svg>
+                新建 SSH / Ytmux 连接
+              </h2>
+              <span id="ssh-state-tag" class="tag">检测中</span>
             </div>
 
-            <div class="card">
-              <div class="card-head">
-                <h2 class="card-title">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"/></svg>
-                  终端快捷键
-                </h2>
+            <div class="fields-2 field" style="grid-template-columns:2fr 1fr">
+              <div>
+                <label for="ssh-target">SSH 目标 <span class="label-hint">user@host</span></label>
+                <input id="ssh-target" class="mono" placeholder="yangyi@192.168.3.16">
               </div>
-              <div class="shortcut-list">
-                <div class="shortcut-row"><span>采纳命令行提示</span><kbd>Ctrl + Space</kbd></div>
-                <div class="shortcut-row"><span>切换助手读写权限</span><kbd>Ctrl + G</kbd></div>
-                <div class="shortcut-row"><span>安全退出会话</span><kbd>Ctrl + ]</kbd></div>
-                <div class="shortcut-row"><span>发送保留控制字符</span><kbd>Ctrl + V</kbd></div>
+              <div>
+                <label for="ssh-port">端口</label>
+                <input id="ssh-port" type="number" min="1" max="65535" value="22" class="mono">
               </div>
             </div>
 
-            <div class="card">
-              <div class="card-head">
-                <h2 class="card-title">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3m5 0h5"/></svg>
-                  SSH / Ytmux（独立提示）
-                </h2>
-                <span id="ssh-state-tag" class="tag">检测中</span>
+            <div class="fields-2 field">
+              <div>
+                <label for="ssh-alias">主机备注别名 <span class="label-hint">可选</span></label>
+                <input id="ssh-alias" maxlength="40" placeholder="例如 3.16 OpenWrt 构建机">
               </div>
-              <div class="fields-2 field" style="grid-template-columns:2fr 1fr">
-                <div>
-                  <label for="ssh-target">SSH 目标</label>
-                  <input id="ssh-target" class="mono" placeholder="yangyi@192.168.3.16">
-                </div>
-                <div>
-                  <label for="ssh-port">端口</label>
-                  <input id="ssh-port" type="number" min="1" max="65535" value="22" class="mono">
-                </div>
-              </div>
-              <div class="field">
+              <div>
                 <label for="ssh-cwd">工作目录 <span class="label-hint">可选</span></label>
                 <input id="ssh-cwd" class="mono" placeholder="例如 /home2/yangyi 或留空">
               </div>
-              <label class="switch-row" for="ssh-ytmux" style="margin-bottom:10px">
-                <span class="switch-copy">
-                  <strong>自动进入 Ytmux 会话</strong>
-                  <small>独立使用 Linux/Tmux 历史与提示词，不与串口混淆</small>
-                </span>
-                <span class="switch">
-                  <input id="ssh-ytmux" type="checkbox" role="switch" checked>
-                  <span class="switch-track"></span>
-                </span>
-              </label>
-              <button id="open-ssh" type="button" class="primary full">在 Moba 打开 SSH</button>
-              <div id="ssh-sessions-list" class="shortcut-list" style="margin-top:8px"></div>
+            </div>
+
+            <label class="switch-row" for="ssh-ytmux">
+              <span class="switch-copy">
+                <strong>自动进入 Ytmux 会话</strong>
+                <small>优先附着远端 Ytmux；独立使用 Linux/Tmux 历史与提示词，不与串口混淆</small>
+              </span>
+              <span class="switch">
+                <input id="ssh-ytmux" type="checkbox" role="switch" checked>
+                <span class="switch-track"></span>
+              </span>
+            </label>
+
+            <div class="field">
+              <label for="ssh-launchmode">打开方式</label>
+              <select id="ssh-launchmode">
+                <option value="direct">直接打开新标签（推荐）</option>
+                <option value="bookmark">使用 Moba 已保存的自定义脚本会话（复用到已有标签）</option>
+              </select>
+            </div>
+
+            <div id="ssh-bookmark-options" class="subpanel" hidden>
+              <div class="field">
+                <label for="ssh-bookmark">一级保存会话名称</label>
+                <input id="ssh-bookmark" placeholder="例如 BenchRelay Link">
+              </div>
+              <div class="field">
+                <label for="ssh-bookmark-command">MobaXterm 自定义脚本会话命令（与串口共用）</label>
+                <div class="input-group">
+                  <input id="ssh-bookmark-command" class="mono" readonly>
+                  <button type="button" id="copy-ssh-bookmark-cmd" class="sm">复制</button>
+                </div>
+              </div>
+              <div class="history-actions">
+                <button id="ssh-cancel-pending" type="button" class="sm">清除未启动的请求</button>
+              </div>
+            </div>
+
+            <div class="history-actions" style="margin-top:12px">
+              <button id="open-ssh" type="button" class="primary" style="flex:1">在 Moba 打开 SSH</button>
+              <button id="copy-ssh-inline" type="button" class="sm" title="复制命令后可直接粘贴到 Moba 任意已有本地终端执行">复制终端启动命令</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2 class="card-title">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+                SSH 快速重连
+              </h2>
+              <button type="button" id="goto-ssh-history-quick" class="ghost sm">全部记录 →</button>
+            </div>
+            <div id="quick-ssh-history-list" class="shortcut-list">
+              <div class="empty-state" style="padding:13px">暂无 SSH 历史记录，打开连接后可在此一键重连。</div>
             </div>
           </div>
         </div>
       </section>
 
-      <!-- View: Active Sessions -->
+      <!-- View: 3. Bridges & Permissions (Single Column) -->
       <section id="view-sessions" class="view" hidden>
-        <div class="card">
-          <div class="card-head">
-            <h2 class="card-title">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 12h4l2-5 4 10 2-5h4"/></svg>
-              当前活跃串口桥梁
-            </h2>
-            <button type="button" id="refresh-sessions" class="sm">刷新状态</button>
+        <div class="single-col">
+          <div class="card">
+            <div class="card-head">
+              <h2 class="card-title">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/></svg>
+                助手权限 · 当前选中串口
+              </h2>
+              <span id="watchers-tag" class="tag">0 个共享客户端</span>
+            </div>
+
+            <div class="perm-box">
+              <div id="permission-status" class="perm-status-line" role="status">请选择连接</div>
+              <div class="perm-switch">
+                <div id="perm-thumb" class="perm-thumb" aria-hidden="true"></div>
+                <button id="perm-readonly" type="button">只读保护</button>
+                <button id="perm-readwrite" type="button">允许读写</button>
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="default-mode">新串口会话默认偏好</label>
+              <div class="pref-row">
+                <select id="default-mode">
+                  <option value="readonly">只读（推荐）</option>
+                  <option value="readwrite">读写（每次连接仍需手动确认）</option>
+                </select>
+                <button id="save-default" type="button">保存偏好</button>
+              </div>
+            </div>
+
+            <details style="margin-top:9px">
+              <summary>安全与授权边界说明</summary>
+              <p class="meta">新串口连接始终以只读启动，偏好设置不会自动放行写入；切回只读会立即刷新桥接以丢弃待发送数据；用户键盘输入始终不受限制。</p>
+            </details>
           </div>
-          <p class="card-sub">同时查看所有已开启的 BenchRelay 串口桥接会话、共享客户端数量、最近一次断线诊断，并可单独调整权限或安全断开。</p>
-          <div id="sessions-list" class="card-grid"></div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2 class="card-title">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 12h4l2-5 4 10 2-5h4"/></svg>
+                活跃串口桥梁
+              </h2>
+              <button type="button" id="refresh-sessions" class="sm">刷新状态</button>
+            </div>
+            <div id="sessions-list" class="card-grid"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2 class="card-title">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3m5 0h5"/></svg>
+                活跃 SSH / Tmux 会话
+              </h2>
+            </div>
+            <div id="ssh-sessions-list" class="shortcut-list">
+              <div class="empty-state" style="padding:13px">暂无运行中的 SSH / Tmux 会话。</div>
+            </div>
+          </div>
         </div>
       </section>
 
-      <!-- View: History -->
+      <!-- View: 4. History (Single Column with Segmented Switcher) -->
       <section id="view-history" class="view" hidden>
-        <div class="card">
-          <div class="card-head">
-            <h2 class="card-title">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
-              最近连接记录
-            </h2>
-            <span class="tag">最多保留 30 条</span>
-          </div>
+        <div class="single-col">
+          <div class="card">
+            <div class="card-head">
+              <h2 class="card-title">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+                最近连接记录
+              </h2>
+              <div class="seg-tabs" role="tablist">
+                <button type="button" id="hist-tab-serial" class="seg-tab active">串口记录</button>
+                <button type="button" id="hist-tab-ssh" class="seg-tab">SSH 记录</button>
+              </div>
+            </div>
 
-          <div id="history-editor" class="subpanel" hidden style="margin-top:0;margin-bottom:12px">
-            <div class="card-head" style="margin-bottom:8px">
-              <strong style="font-size:13px">编辑连接预设</strong>
+            <div id="serial-history-panel">
+              <div id="history-editor" class="subpanel" hidden style="margin-top:0;margin-bottom:12px">
+                <div class="card-head" style="margin-bottom:8px">
+                  <strong style="font-size:13px">编辑串口预设</strong>
+                </div>
+                <div class="fields-2 field">
+                  <div><label for="edit-com">串口设备</label><input id="edit-com" placeholder="COM5" maxlength="7"></div>
+                  <div><label for="edit-baud">波特率</label><input id="edit-baud" type="number" min="1" max="4000000"></div>
+                </div>
+                <div class="fields-2 field">
+                  <div>
+                    <label for="edit-mode">打开方式</label>
+                    <select id="edit-mode">
+                      <option value="direct">直接打开本地会话</option>
+                      <option value="bookmark">使用已保存的自定义脚本会话</option>
+                    </select>
+                  </div>
+                  <div id="edit-bookmark-wrap">
+                    <label for="edit-bookmark">一级保存会话名称</label>
+                    <input id="edit-bookmark" maxlength="120">
+                  </div>
+                </div>
+                <div class="history-actions">
+                  <button id="edit-save" type="button" class="primary sm">保存修改</button>
+                  <button id="edit-cancel" type="button" class="sm">取消</button>
+                </div>
+              </div>
+              <div id="history-list" class="history-list"></div>
             </div>
-            <div class="fields-2 field">
-              <div><label for="edit-com">串口设备</label><input id="edit-com" placeholder="COM5" maxlength="7"></div>
-              <div><label for="edit-baud">波特率</label><input id="edit-baud" type="number" min="1" max="4000000"></div>
+
+            <div id="ssh-history-panel" hidden>
+              <div id="ssh-history-editor" class="subpanel" hidden style="margin-top:0;margin-bottom:12px">
+                <div class="card-head" style="margin-bottom:8px">
+                  <strong style="font-size:13px">编辑 SSH 预设</strong>
+                </div>
+                <div class="fields-2 field">
+                  <div><label for="edit-ssh-alias">备注别名</label><input id="edit-ssh-alias" maxlength="40"></div>
+                  <div><label for="edit-ssh-target">SSH 目标</label><input id="edit-ssh-target" class="mono"></div>
+                </div>
+                <div class="fields-2 field">
+                  <div><label for="edit-ssh-port">端口</label><input id="edit-ssh-port" type="number" min="1" max="65535"></div>
+                  <div><label for="edit-ssh-cwd">工作目录</label><input id="edit-ssh-cwd" class="mono"></div>
+                </div>
+                <div class="fields-2 field">
+                  <div>
+                    <label for="edit-ssh-mode">打开方式</label>
+                    <select id="edit-ssh-mode">
+                      <option value="direct">直接打开新标签</option>
+                      <option value="bookmark">使用已保存的自定义脚本会话</option>
+                    </select>
+                  </div>
+                  <div id="edit-ssh-bookmark-wrap">
+                    <label for="edit-ssh-bookmark">一级保存会话名称</label>
+                    <input id="edit-ssh-bookmark" maxlength="120">
+                  </div>
+                </div>
+                <label class="switch-row" for="edit-ssh-ytmux" style="margin-bottom:10px">
+                  <span class="switch-copy"><strong>自动进入 Ytmux 会话</strong></span>
+                  <span class="switch"><input id="edit-ssh-ytmux" type="checkbox" role="switch"><span class="switch-track"></span></span>
+                </label>
+                <div class="history-actions">
+                  <button id="edit-ssh-save" type="button" class="primary sm">保存修改</button>
+                  <button id="edit-ssh-cancel" type="button" class="sm">取消</button>
+                </div>
+              </div>
+              <div id="ssh-history-list" class="history-list"></div>
             </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- View: 5. AI Command-Line Hints (Single Column) -->
+      <section id="view-ai" class="view" hidden>
+        <div class="single-col">
+          <div class="card">
+            <div class="card-head">
+              <h2 class="card-title">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 3v3m0 12v3M3 12h3m12 0h3M5.6 5.6l2.1 2.1m8.6 8.6 2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/></svg>
+                终端命令行提示
+              </h2>
+              <span id="ai-state-tag" class="tag">未启用</span>
+            </div>
+            <p class="card-sub">停在命令提示符输入时显示灰字提示，按 <kbd>Ctrl + Space</kbd> 采纳（不自动回车，不干扰日志输出）。串口与 SSH 分别使用独立的持久化历史库与上下文提示词。</p>
+
+            <label class="switch-row" for="ai-enabled">
+              <span class="switch-copy">
+                <strong>启用命令行提示</strong>
+                <small>配置模型接口并点击保存设置后生效（支持高阶管道命令）</small>
+              </span>
+              <span class="switch">
+                <input id="ai-enabled" type="checkbox" role="switch">
+                <span class="switch-track"></span>
+              </span>
+            </label>
+
+            <div class="field">
+              <label for="ai-base-url">API Base URL <span class="label-hint">例 https://api.deepseek.com/v1</span></label>
+              <input id="ai-base-url" class="mono" placeholder="https://api.openai.com/v1">
+            </div>
+
             <div class="fields-2 field">
               <div>
-                <label for="edit-mode">打开方式</label>
-                <select id="edit-mode">
-                  <option value="direct">直接打开本地会话</option>
-                  <option value="bookmark">使用已保存的自定义脚本会话</option>
-                </select>
+                <label for="ai-model">Model</label>
+                <input id="ai-model" class="mono" placeholder="deepseek-chat / gpt-4o-mini">
               </div>
-              <div id="edit-bookmark-wrap">
-                <label for="edit-bookmark">一级保存会话名称</label>
-                <input id="edit-bookmark" maxlength="120">
+              <div>
+                <label for="ai-api-key">API Key <span id="ai-key-hint" class="label-hint">可选（Ollama 可空）</span></label>
+                <input id="ai-api-key" type="password" class="mono" placeholder="sk-...">
               </div>
             </div>
-            <div class="history-actions">
-              <button id="edit-save" type="button" class="primary sm">保存修改</button>
-              <button id="edit-cancel" type="button" class="sm">取消</button>
+
+            <div class="history-actions" style="margin-top:10px">
+              <button type="button" id="ai-save" class="primary sm">保存设置</button>
+              <button type="button" id="ai-test" class="sm">测试连通性</button>
+              <button type="button" id="ai-clear-key" class="sm danger">清除密钥</button>
             </div>
+            <div id="ai-test-result" class="inline-result" hidden role="status"></div>
           </div>
 
-          <div id="history-list" class="history-list"></div>
+          <div class="card">
+            <div class="card-head">
+              <h2 class="card-title">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"/></svg>
+                终端快捷键
+              </h2>
+            </div>
+            <div class="shortcut-list">
+              <div class="shortcut-row"><span>采纳当前灰字命令提示（串口 / SSH）</span><kbd>Ctrl + Space</kbd></div>
+              <div class="shortcut-row"><span>切换助手读写权限（仅串口）</span><kbd>Ctrl + G</kbd></div>
+              <div class="shortcut-row"><span>安全退出当前会话</span><kbd>Ctrl + ]</kbd></div>
+              <div class="shortcut-row"><span>透传保留控制字符</span><kbd>Ctrl + V</kbd></div>
+              <div class="shortcut-row"><span>Tmux 前缀键自动保护（不误触发提示）</span><kbd>Ctrl + B</kbd></div>
+            </div>
+          </div>
         </div>
       </section>
 
-      <!-- View: Settings -->
+      <!-- View: 6. Environment & Integration (Single Column) -->
       <section id="view-settings" class="view" hidden>
-        <div class="stack-col">
+        <div class="single-col">
           <div class="card">
             <div class="card-head">
               <h2 class="card-title">
@@ -1430,22 +1623,22 @@ details summary {
             </div>
 
             <div class="field">
-              <label for="hub">hub4com.exe 路径 <span class="label-hint">留空即使用自动探测</span></label>
+              <label for="hub">hub4com.exe 路径</label>
               <div class="input-group">
-                <input id="hub" placeholder="C:\...\hub4com.exe">
-                <button type="button" id="browse-hub">浏览…</button>
+                <input id="hub" placeholder="自动检测或点击浏览指定路径">
+                <button type="button" id="browse-hub" class="sm">浏览…</button>
               </div>
             </div>
 
             <div class="field">
-              <label for="moba">MobaXterm.exe 路径 <span class="label-hint">支持安装版与便携版</span></label>
+              <label for="moba">MobaXterm.exe 路径</label>
               <div class="input-group">
-                <input id="moba" placeholder="C:\...\MobaXterm.exe">
-                <button type="button" id="browse-moba">浏览…</button>
+                <input id="moba" placeholder="自动检测或点击浏览指定路径">
+                <button type="button" id="browse-moba" class="sm">浏览…</button>
               </div>
             </div>
 
-            <div style="margin-top:12px">
+            <div class="history-actions">
               <button id="save" type="button" class="primary sm">保存组件路径</button>
             </div>
 
@@ -1456,70 +1649,23 @@ details summary {
             </div>
           </div>
 
-          <div class="workspace-grid">
-            <div class="card">
-              <div class="card-head">
-                <h2 class="card-title">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 3v3m0 12v3M3 12h3m12 0h3M5.6 5.6l2.1 2.1m8.6 8.6 2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/></svg>
-                  终端命令行提示
-                </h2>
-                <span id="ai-state-tag" class="tag">未启用</span>
-              </div>
-              <p class="card-sub">停在命令提示符输入时显示灰字提示，按 <kbd>Ctrl + Space</kbd> 采纳（不自动回车，不干扰日志输出），串口与 SSH 分别持久化记忆历史命令。</p>
+          <div class="card">
+            <div class="card-head">
+              <h2 class="card-title">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 9h8M8 13h5"/></svg>
+                MCP 接入
+              </h2>
+              <span class="tag ok">stdio</span>
+            </div>
+            <p class="card-sub">复制下方配置到 MCP 客户端即可读写串口（默认只读，写入需先授权）。</p>
 
-              <label class="switch-row" for="ai-enabled">
-                <span class="switch-copy">
-                  <strong>启用命令行提示</strong>
-                  <small>配置模型接口并点击保存设置后生效</small>
-                </span>
-                <span class="switch">
-                  <input id="ai-enabled" type="checkbox" role="switch">
-                  <span class="switch-track"></span>
-                </span>
-              </label>
-
-              <div class="field">
-                <label for="ai-base-url">API Base URL <span class="label-hint">例 https://api.deepseek.com/v1</span></label>
-                <input id="ai-base-url" class="mono" placeholder="https://api.openai.com/v1">
-              </div>
-
-              <div class="fields-2 field">
-                <div>
-                  <label for="ai-model">Model</label>
-                  <input id="ai-model" class="mono" placeholder="deepseek-chat / gpt-4o-mini">
-                </div>
-                <div>
-                  <label for="ai-api-key">API Key <span id="ai-key-hint" class="label-hint">可选（Ollama 可空）</span></label>
-                  <input id="ai-api-key" type="password" class="mono" placeholder="sk-...">
-                </div>
-              </div>
-
-              <div class="history-actions" style="margin-top:10px">
-                <button type="button" id="ai-save" class="primary sm">保存设置</button>
-                <button type="button" id="ai-test" class="sm">测试连通性</button>
-                <button type="button" id="ai-clear-key" class="sm danger">清除密钥</button>
-              </div>
-              <div id="ai-test-result" class="inline-result" hidden role="status"></div>
+            <div class="field">
+              <label for="mcp-config-json">客户端配置 JSON</label>
+              <textarea id="mcp-config-json" class="mono" rows="5" readonly></textarea>
             </div>
 
-            <div class="card">
-              <div class="card-head">
-                <h2 class="card-title">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 9h8M8 13h5"/></svg>
-                  MCP 接入
-                </h2>
-                <span class="tag ok">stdio</span>
-              </div>
-              <p class="card-sub">复制下方配置到 MCP 客户端即可读写串口（默认只读，写入需先授权）。</p>
-
-              <div class="field">
-                <label for="mcp-config-json">客户端配置 JSON</label>
-                <textarea id="mcp-config-json" class="mono" rows="5" readonly></textarea>
-              </div>
-
-              <div class="history-actions">
-                <button type="button" id="copy-mcp-config" class="sm">复制配置</button>
-              </div>
+            <div class="history-actions">
+              <button type="button" id="copy-mcp-config" class="sm">复制配置</button>
             </div>
           </div>
         </div>
@@ -1569,10 +1715,12 @@ let confirmResolver = null;
 let currentView = 'workspace';
 
 const VIEW_META = {
-  workspace: ['连接你的串口设备', '选择物理串口并在 MobaXterm 中打开独占共享桥梁，助手默认只读。'],
-  sessions: ['活跃串口桥梁监视', '管理所有正在运行的 COM 桥梁会话、共享客户端与读写授权状态。'],
-  history: ['最近连接记录', '快速一键复连常用设备，或编辑已保存的连接参数。'],
-  settings: ['环境与组件设置', '检查 Node.js、hub4com 与 MobaXterm 依赖路径并配置本机路径。']
+  workspace: ['串口连接', '单列简洁操作物理串口并在 MobaXterm 中打开独占共享桥梁。'],
+  ssh: ['SSH · Tmux（Ytmux）', '支持新标签或复用 Moba 已保存会话，使用独立的 Linux/Tmux 智能命令提示。'],
+  sessions: ['桥梁与权限控制', '管理串口助手读写权限并监视当前活跃串口与 SSH 会话。'],
+  history: ['最近连接记录', '分类管理串口与 SSH 常用连接预设，支持一键重连与编辑。'],
+  ai: ['终端命令行提示', '配置大模型提示、测试连通性并查看支持高阶管道命令的快捷键说明。'],
+  settings: ['环境依赖与 MCP 接入', '检查 hub4com / MobaXterm / ssh.exe 路径并获取 MCP 客户端配置。']
 };
 
 function applyTheme(theme) {
@@ -1794,7 +1942,7 @@ async function refresh() {
     updateDepDisplay(result);
     updatePendingUi(!!result.pendingBookmark);
 
-    await Promise.all([loadHistory(), refreshPermission(), refreshSessions()]);
+    await Promise.all([loadHistory(), loadSshHistory(), refreshPermission(), refreshSessions()]);
   } catch (e) {
     message(e.message, true);
   }
@@ -1820,8 +1968,8 @@ async function loadHistory() {
   const { history } = await api('/api/history');
   const container = document.getElementById('history-list');
   const quick = document.getElementById('quick-history-list');
-  const countBadge = document.getElementById('nav-history-count');
-  if (countBadge) countBadge.textContent = String(history.length);
+  serialHistoryCount = history.length;
+  updateNavHistoryBadge();
   container.replaceChildren();
   if (quick) quick.replaceChildren();
   if (!history.length) {
@@ -1921,15 +2069,25 @@ async function loadHistory() {
 
 function syncSshFields(ssh) {
   if (!ssh) return;
+  const al = document.getElementById('ssh-alias');
   const tgt = document.getElementById('ssh-target');
   const prt = document.getElementById('ssh-port');
   const ytm = document.getElementById('ssh-ytmux');
   const cwd = document.getElementById('ssh-cwd');
+  const lm = document.getElementById('ssh-launchmode');
+  const bm = document.getElementById('ssh-bookmark');
   const tag = document.getElementById('ssh-state-tag');
+  if (al && !al.value && ssh.alias) al.value = ssh.alias;
   if (tgt && !tgt.value && ssh.target) tgt.value = ssh.target;
   if (prt && ssh.port) prt.value = String(ssh.port);
   if (ytm) ytm.checked = ssh.useYtmux !== false;
   if (cwd && !cwd.value && ssh.cwd) cwd.value = ssh.cwd;
+  if (lm && ssh.mode) {
+    lm.value = ssh.mode;
+    const opts = document.getElementById('ssh-bookmark-options');
+    if (opts) opts.hidden = ssh.mode !== 'bookmark';
+  }
+  if (bm && !bm.value && ssh.bookmark) bm.value = ssh.bookmark;
   if (tag) {
     tag.textContent = ssh.sshPath ? (ssh.hasConpty ? 'ConPTY 就绪' : '就绪') : '未检出 ssh.exe';
     tag.className = 'tag ' + (ssh.sshPath ? 'ok' : 'warn');
@@ -1940,11 +2098,19 @@ function renderSshSessions(sshSessions) {
   const hostEl = document.getElementById('ssh-sessions-list');
   if (!hostEl) return;
   hostEl.replaceChildren();
-  for (const s of (sshSessions || [])) {
+  if (!sshSessions || !sshSessions.length) {
+    const empty = document.createElement('div');
+    empty.className = 'empty-state';
+    empty.style.padding = '13px';
+    empty.textContent = '暂无运行中的 SSH / Tmux 会话。';
+    hostEl.append(empty);
+    return;
+  }
+  for (const s of sshSessions) {
     const row = document.createElement('div');
     row.className = 'shortcut-row';
     const info = document.createElement('span');
-    info.textContent = s.target + ':' + s.port + (s.useYtmux ? ' [Ytmux]' : '') + (s.connected ? '' : ' (连接中)');
+    info.textContent = s.target + ':' + s.port + (s.useYtmux ? ' [Ytmux]' : '') + (s.launchMode === 'bookmark' ? ' · 已保存会话' : '') + (s.connected ? '' : ' (连接中)');
     const stop = document.createElement('button');
     stop.type = 'button';
     stop.className = 'sm danger';
@@ -1962,6 +2128,117 @@ function renderSshSessions(sshSessions) {
     row.append(info, stop);
     hostEl.append(row);
   }
+}
+
+let editingSshId = null;
+let sshHistoryCache = [];
+let serialHistoryCount = 0;
+
+function updateNavHistoryBadge() {
+  const badge = document.getElementById('nav-history-count');
+  if (badge) badge.textContent = String(serialHistoryCount + sshHistoryCache.length);
+}
+
+function renderSshHistoryList(container, items, compact) {
+  if (!container) return;
+  container.replaceChildren();
+  const visible = compact ? items.slice(0, 5) : items;
+  if (!visible.length) {
+    const empty = document.createElement('div');
+    empty.className = 'empty-state';
+    empty.style.padding = compact ? '13px' : '22px';
+    empty.textContent = '暂无 SSH 历史记录，打开连接后可在此一键重连。';
+    container.append(empty);
+    return;
+  }
+  for (const entry of visible) {
+    const item = document.createElement('div');
+    item.className = 'history-item';
+    const title = document.createElement('strong');
+    title.textContent = (entry.alias ? '[' + entry.alias + '] ' : '') + entry.target + ':' + entry.port + (entry.useYtmux ? ' · Ytmux' : '');
+    const detail = document.createElement('small');
+    detail.textContent = (entry.mode === 'bookmark' ? '已保存会话：' + entry.bookmark : '直接打开') + (entry.cwd ? ' · 目录: ' + entry.cwd : '');
+    const actions = document.createElement('div');
+    actions.className = 'history-actions';
+
+    const connect = document.createElement('button');
+    connect.className = 'primary sm';
+    connect.textContent = '一键连接';
+    connect.onclick = async () => {
+      connect.disabled = true;
+      try {
+        await api('/api/ssh/open', 'POST', entry);
+        await Promise.all([loadSshHistory(), refreshSessions()]);
+        message('已启动 SSH 会话：' + entry.target + (entry.useYtmux ? ' (Ytmux)' : ''));
+      } catch (e) {
+        message(e.message, true);
+      } finally {
+        connect.disabled = false;
+      }
+    };
+
+    const edit = document.createElement('button');
+    edit.className = 'remove sm';
+    edit.textContent = '编辑';
+    edit.onclick = () => {
+      editingSshId = entry.id;
+      const ed = document.getElementById('ssh-history-editor');
+      if (ed) ed.hidden = false;
+      const setV = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+      setV('edit-ssh-alias', entry.alias || '');
+      setV('edit-ssh-target', entry.target);
+      setV('edit-ssh-port', String(entry.port));
+      setV('edit-ssh-cwd', entry.cwd || '');
+      setV('edit-ssh-mode', entry.mode);
+      setV('edit-ssh-bookmark', entry.bookmark || '');
+      const yEl = document.getElementById('edit-ssh-ytmux');
+      if (yEl) yEl.checked = entry.useYtmux !== false;
+      const wrap = document.getElementById('edit-ssh-bookmark-wrap');
+      if (wrap) wrap.hidden = entry.mode !== 'bookmark';
+      switchHistoryTab('ssh');
+      if (currentView !== 'history') switchView('history');
+    };
+
+    const remove = document.createElement('button');
+    remove.className = 'remove danger sm';
+    remove.textContent = '移除';
+    remove.onclick = async () => {
+      remove.disabled = true;
+      try {
+        await api('/api/ssh/history/delete', 'POST', { id: entry.id });
+        await loadSshHistory();
+      } catch (e) {
+        message(e.message, true);
+        remove.disabled = false;
+      }
+    };
+
+    actions.append(connect, edit, remove);
+    item.append(title, detail, actions);
+    container.append(item);
+  }
+}
+
+async function loadSshHistory() {
+  try {
+    const res = await api('/api/ssh/history');
+    sshHistoryCache = res.history || [];
+    updateNavHistoryBadge();
+    renderSshHistoryList(document.getElementById('quick-ssh-history-list'), sshHistoryCache, true);
+    renderSshHistoryList(document.getElementById('ssh-history-list'), sshHistoryCache, false);
+  } catch {}
+}
+
+function switchHistoryTab(tab) {
+  const isSsh = tab === 'ssh';
+  const ts = document.getElementById('hist-tab-serial');
+  const th = document.getElementById('hist-tab-ssh');
+  const ps = document.getElementById('serial-history-panel');
+  const ph = document.getElementById('ssh-history-panel');
+  if (ts) ts.classList.toggle('active', !isSsh);
+  if (th) th.classList.toggle('active', isSsh);
+  if (ps) ps.hidden = isSsh;
+  if (ph) ph.hidden = !isSsh;
 }
 
 async function refreshSessions() {
@@ -2276,19 +2553,125 @@ if (aiTestBtn) {
 const openSshBtn = document.getElementById('open-ssh');
 if (openSshBtn) {
   openSshBtn.onclick = async () => {
+    const alias = document.getElementById('ssh-alias')?.value.trim() || '';
     const target = document.getElementById('ssh-target')?.value.trim() || '';
     const port = Number(document.getElementById('ssh-port')?.value || 22);
     const useYtmux = Boolean(document.getElementById('ssh-ytmux')?.checked);
     const cwd = document.getElementById('ssh-cwd')?.value.trim() || '';
+    const mode = document.getElementById('ssh-launchmode')?.value || 'direct';
+    const bookmarkName = document.getElementById('ssh-bookmark')?.value.trim() || '';
     openSshBtn.disabled = true;
     try {
-      const res = await api('/api/ssh/open', 'POST', { target, port, useYtmux, cwd });
-      await refreshSessions();
-      message('已在 MobaXterm 打开 SSH 会话：' + res.session.target + (useYtmux ? ' (Ytmux)' : ''));
+      const res = await api('/api/ssh/open', 'POST', { alias, target, port, useYtmux, cwd, mode, bookmark: bookmarkName });
+      await Promise.all([loadSshHistory(), refreshSessions()]);
+      message((mode === 'bookmark' ? '已向 Moba 已保存会话投递 SSH 请求：' : '已在 MobaXterm 打开 SSH 会话：') + res.session.target + (useYtmux ? ' (Ytmux)' : ''));
     } catch (e) {
       message(e.message, true);
     } finally {
       openSshBtn.disabled = false;
+    }
+  };
+}
+
+const sshLaunchMode = document.getElementById('ssh-launchmode');
+if (sshLaunchMode) {
+  sshLaunchMode.onchange = async () => {
+    const isBm = sshLaunchMode.value === 'bookmark';
+    const opts = document.getElementById('ssh-bookmark-options');
+    if (opts) opts.hidden = !isBm;
+    if (isBm) {
+      try {
+        const setup = await api('/api/bookmark-setup');
+        const cmdEl = document.getElementById('ssh-bookmark-command');
+        if (cmdEl) cmdEl.value = setup.command;
+        updatePendingUi(!!setup.pending);
+      } catch (e) {
+        message(e.message, true);
+      }
+    }
+  };
+}
+
+const copySshBmBtn = document.getElementById('copy-ssh-bookmark-cmd');
+if (copySshBmBtn) {
+  copySshBmBtn.onclick = async () => {
+    const val = document.getElementById('ssh-bookmark-command')?.value;
+    if (!val) return;
+    try { await navigator.clipboard.writeText(val); message('已复制 MobaXterm 会话脚本命令。'); }
+    catch { document.getElementById('ssh-bookmark-command')?.select?.(); document.execCommand?.('copy'); message('已选中命令，请按 Ctrl+C 复制。'); }
+  };
+}
+
+const sshCancelPendingBtn = document.getElementById('ssh-cancel-pending');
+if (sshCancelPendingBtn) sshCancelPendingBtn.onclick = () => cancelPendingRequest();
+
+const copySshInlineBtn = document.getElementById('copy-ssh-inline');
+if (copySshInlineBtn) {
+  copySshInlineBtn.onclick = async () => {
+    const target = document.getElementById('ssh-target')?.value.trim() || '';
+    const port = Number(document.getElementById('ssh-port')?.value || 22);
+    const useYtmux = Boolean(document.getElementById('ssh-ytmux')?.checked);
+    const cwd = document.getElementById('ssh-cwd')?.value.trim() || '';
+    try {
+      const res = await api('/api/ssh/command', 'POST', { target, port, useYtmux, cwd });
+      await navigator.clipboard.writeText(res.command);
+      message('已复制终端启动命令，可直接在 Moba 已有本地终端粘贴运行。');
+    } catch (e) {
+      message(e.message, true);
+    }
+  };
+}
+
+const gotoSshHistBtn = document.getElementById('goto-ssh-history-quick');
+if (gotoSshHistBtn) gotoSshHistBtn.onclick = () => { switchHistoryTab('ssh'); switchView('history'); };
+
+const histTabSerial = document.getElementById('hist-tab-serial');
+const histTabSsh = document.getElementById('hist-tab-ssh');
+if (histTabSerial) histTabSerial.onclick = () => switchHistoryTab('serial');
+if (histTabSsh) histTabSsh.onclick = () => switchHistoryTab('ssh');
+
+const editSshModeEl = document.getElementById('edit-ssh-mode');
+if (editSshModeEl) {
+  editSshModeEl.onchange = () => {
+    const wrap = document.getElementById('edit-ssh-bookmark-wrap');
+    if (wrap) wrap.hidden = editSshModeEl.value !== 'bookmark';
+  };
+}
+
+const editSshCancelBtn = document.getElementById('edit-ssh-cancel');
+if (editSshCancelBtn) {
+  editSshCancelBtn.onclick = () => {
+    editingSshId = null;
+    const ed = document.getElementById('ssh-history-editor');
+    if (ed) ed.hidden = true;
+  };
+}
+
+const editSshSaveBtn = document.getElementById('edit-ssh-save');
+if (editSshSaveBtn) {
+  editSshSaveBtn.onclick = async () => {
+    if (!editingSshId) return;
+    editSshSaveBtn.disabled = true;
+    try {
+      await api('/api/ssh/history/edit', 'POST', {
+        id: editingSshId,
+        alias: document.getElementById('edit-ssh-alias')?.value || '',
+        target: document.getElementById('edit-ssh-target')?.value || '',
+        port: Number(document.getElementById('edit-ssh-port')?.value || 22),
+        cwd: document.getElementById('edit-ssh-cwd')?.value || '',
+        mode: document.getElementById('edit-ssh-mode')?.value || 'direct',
+        bookmark: document.getElementById('edit-ssh-bookmark')?.value || '',
+        useYtmux: Boolean(document.getElementById('edit-ssh-ytmux')?.checked)
+      });
+      editingSshId = null;
+      const ed = document.getElementById('ssh-history-editor');
+      if (ed) ed.hidden = true;
+      await loadSshHistory();
+      message('SSH 预设已保存。');
+    } catch (e) {
+      message(e.message, true);
+    } finally {
+      editSshSaveBtn.disabled = false;
     }
   };
 }

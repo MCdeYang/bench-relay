@@ -182,7 +182,14 @@ try {
     'nav-sessions-count', 'nav-history-count', 'pending-banner',
     'ai-enabled', 'ai-base-url', 'ai-model', 'ai-api-key', 'ai-key-hint', 'ai-state-tag',
     'ai-save', 'ai-test', 'ai-clear-key', 'ai-test-result',
-    'ssh-target', 'ssh-port', 'ssh-cwd', 'ssh-ytmux', 'ssh-state-tag', 'open-ssh', 'ssh-sessions-list'
+    'ssh-alias', 'ssh-target', 'ssh-port', 'ssh-cwd', 'ssh-ytmux', 'ssh-launchmode',
+    'ssh-bookmark', 'ssh-bookmark-options', 'ssh-bookmark-command', 'copy-ssh-bookmark-cmd',
+    'ssh-cancel-pending', 'copy-ssh-inline', 'ssh-state-tag', 'open-ssh', 'ssh-sessions-list',
+    'quick-ssh-history-list', 'ssh-history-list', 'ssh-history-editor',
+    'edit-ssh-alias', 'edit-ssh-target', 'edit-ssh-port', 'edit-ssh-cwd',
+    'edit-ssh-mode', 'edit-ssh-bookmark', 'edit-ssh-bookmark-wrap', 'edit-ssh-ytmux',
+    'edit-ssh-save', 'edit-ssh-cancel', 'hist-tab-serial', 'hist-tab-ssh',
+    'serial-history-panel', 'ssh-history-panel', 'goto-ssh-history-quick'
   ];
   const els = Object.fromEntries(ids.map(id => [id, new El()]));
   els.baud.value = '1500000';
@@ -373,6 +380,38 @@ func main() {
 
     sshProc.stdin.end(Buffer.from([29]));
     await until(() => sshProc.closed, 'SSH session closed cleanly');
+
+    // Verify SSH bookmark mode + ssh-history.json + inline command API
+    await fs.writeFile(path.join(bin, 'ssh.exe'), 'mock', 'utf8').catch(() => {});
+    const sshCmdRes = await (await fetch(new URL('/api/ssh/command', url), {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ target: 'yangyi@192.168.3.16', port: 22, useYtmux: true, cwd: '/home2/yangyi' })
+    })).json();
+    assert(sshCmdRes.ok && sshCmdRes.command.includes('ssh-session.mjs'), 'inline SSH terminal command generated');
+
+    const sshOpenBm = await (await fetch(new URL('/api/ssh/open', url), {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        alias: '3.16 构建机',
+        target: 'yangyi@192.168.3.16',
+        port: 22,
+        useYtmux: true,
+        cwd: '/home2/yangyi',
+        mode: 'bookmark',
+        bookmark: 'BenchRelay Link'
+      })
+    })).json();
+    assert.equal(sshOpenBm.ok, true);
+    assert.equal(sshOpenBm.session.mode, 'bookmark');
+
+    const sshHistApi = await (await fetch(new URL('/api/ssh/history', url), { headers })).json();
+    assert.equal(sshHistApi.history.length, 1);
+    assert.equal(sshHistApi.history[0].alias, '3.16 构建机');
+    assert.equal(sshHistApi.history[0].mode, 'bookmark');
+
+    await fetch(new URL('/api/bookmark-cancel', url), { method: 'POST', headers, body: '{}' });
   } finally {
     mockAiServer.close();
   }

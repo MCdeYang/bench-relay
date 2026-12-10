@@ -313,6 +313,17 @@ try {
     await until(() => one.out.slice(pipeStart).includes('\x1b[90mep -i '), 'piped command completion rendered');
     one.stdin.write(Buffer.from([3])); // Ctrl+C clear line
 
+    // Verify built-in iwpriv knowledge & partial-fragment / multi-interface matching
+    const iwLocalStart = one.out.length;
+    one.stdin.write('iwpriv ra0 show dr');
+    await until(() => one.out.slice(iwLocalStart).includes('\x1b[90miverinfo'), 'iwpriv local command completion rendered');
+    one.stdin.write(Buffer.from([3]));
+    const iwIfaceStart = one.out.length;
+    one.stdin.write('iwpriv rax0 set Assoc');
+    await until(() => one.out.slice(iwIfaceStart).includes('\x1b[90mReqRssiThres=-75'), 'iwpriv interface-generalized fragment completion rendered');
+    await until(() => lastAiPrompt.includes('Matching reference commands:') && lastAiPrompt.includes('AssocReqRssiThres=-75'), 'LLM prompt receives matched iwpriv reference catalog');
+    one.stdin.write(Buffer.from([3]));
+
     // Run a custom command and ensure it persists to cmd-history.json for future sessions
     one.stdin.write('mycustomdiag --verbose\r');
     const cmdHistPath = path.join(cfg, 'cmd-history.json');

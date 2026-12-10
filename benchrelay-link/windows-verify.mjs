@@ -179,7 +179,9 @@ try {
     'edit-mode', 'edit-bookmark', 'edit-bookmark-wrap', 'edit-save', 'edit-cancel',
     'connection-state', 'permission-status', 'perm-readonly', 'perm-readwrite',
     'default-mode', 'save-default', 'watchers-tag', 'port-count-tag', 'sessions-list',
-    'nav-sessions-count', 'nav-history-count', 'pending-banner'
+    'nav-sessions-count', 'nav-history-count', 'pending-banner',
+    'ai-enabled', 'ai-base-url', 'ai-model', 'ai-api-key', 'ai-key-hint', 'ai-state-tag',
+    'ai-save', 'ai-test', 'ai-clear-key', 'ai-test-result'
   ];
   const els = Object.fromEntries(ids.map(id => [id, new El()]));
   els.baud.value = '1500000';
@@ -249,12 +251,14 @@ try {
   assert.equal(statusAlias.aliases.COM42, '主路由 U-Boot');
   assert.equal(statusAlias.deviceDetails.find(d => d.port === 'COM42')?.alias, '主路由 U-Boot');
 
-  // Verify AI ghost-text completion + Right-Arrow acceptance via local mock OpenAI server
+  // Verify AI command-line hint + inline test UI + cross-session history + Right-Arrow acceptance
+  let lastAiPrompt = '';
   const mockAiServer = http.createServer(async (req, res) => {
     let body = '';
     for await (const c of req) body += c;
     const parsed = JSON.parse(body || '{}');
     const prompt = parsed.messages?.[parsed.messages.length - 1]?.content || '';
+    lastAiPrompt = prompt;
     const reply = prompt.includes('logread -') ? 'f' : prompt.includes('dmes') ? 'g | tail -n 50' : '';
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ choices: [{ message: { content: reply } }] }));
@@ -262,20 +266,17 @@ try {
   await new Promise(resolve => mockAiServer.listen(0, '127.0.0.1', resolve));
   const aiUrl = `http://127.0.0.1:${mockAiServer.address().port}/v1`;
   try {
-    const aiTest = await (await fetch(new URL('/api/ai/test', url), {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({ baseUrl: aiUrl, model: 'test-model', apiKey: 'sk-test' })
-    })).json();
-    assert.equal(aiTest.ok, true);
-    assert.equal(aiTest.reply, 'f');
+    // Verify UI #ai-test updates inline #ai-test-result cleanly
+    els['ai-base-url'].value = aiUrl;
+    els['ai-model'].value = 'test-model';
+    els['ai-api-key'].value = 'sk-test';
+    await els['ai-test'].onclick();
+    assert(els['ai-test-result'].textContent.includes('模型连通成功'), 'inline AI test result shown inside card');
+    assert(els['ai-test-result'].className.includes('ok'), 'inline AI test result has ok style');
 
-    const aiSave = await fetch(new URL('/api/ai/settings', url), {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({ enabled: true, baseUrl: aiUrl, model: 'test-model', apiKey: 'sk-test' })
-    });
-    assert.equal(aiSave.status, 200);
+    els['ai-enabled'].checked = true;
+    await els['ai-save'].onclick();
+    assert(els['ai-state-tag'].textContent.includes('已启用'), 'AI toggle state updated');
 
     // Type 'dmes' -> local dictionary suggests 'g | tail -n 50'; accept with Right Arrow (\x1b[C)
     const ghostStart = one.out.length;
@@ -289,11 +290,34 @@ try {
     const afterAccept = one.out.slice(ghostStart).split('\x1b[K').pop();
     assert(!afterAccept.includes('\r'), 'Right Arrow completion must NOT auto-submit Enter');
     one.stdin.write('\r');
+
+    // Run a custom command and ensure it persists to cmd-history.json for future sessions
+    one.stdin.write('mycustomdiag --verbose\r');
+    const cmdHistPath = path.join(cfg, 'cmd-history.json');
+    await until(async () => {
+      try {
+        const list = JSON.parse(await fs.readFile(cmdHistPath, 'utf8'));
+        return list.some(x => x.cmd === 'mycustomdiag --verbose');
+      } catch { return false; }
+    }, 'typed command persisted to cmd-history.json');
+
+    // Verify same-port handover on COM42 still remembers persisted command history across sessions
+    const replacement = spawnChild('session.mjs', ['COM42', '115200', hubExe, '44444444444444444444444444444444']);
+    await until(() => one.closed && replacement.out.includes('DEVICE_READY'), 'same-port handover');
+    const replGhostStart = replacement.out.length;
+    replacement.stdin.write('mycu');
+    await until(() => replacement.out.slice(replGhostStart).includes('\x1b[90mstomdiag --verbose'), 'new session recalls persisted history command');
+    await until(() => lastAiPrompt.includes('mycustomdiag --verbose'), 'LLM prompt receives persisted history context');
+    replacement.stdin.end(Buffer.from([29]));
+    await until(() => replacement.closed, 'replacement closed cleanly');
   } finally {
     mockAiServer.close();
   }
 
-  // Verify stdio MCP server (initialize, list_serial_sessions, read_serial_output, send_serial_input guard)
+  // Wait: MCP section now needs an active COM42 session — test MCP on a fresh session before closing it
+  // Verify MCP tools on a fresh COM42 session
+  const mcpSession = spawnChild('session.mjs', ['COM42', '115200', hubExe, '44444444444444444444444444444444']);
+  await until(() => mcpSession.out.includes('DEVICE_READY'), 'mcp test session started');
   const mcp = spawnChild('mcp.mjs', []);
   const mcpLines = [];
   let mcpBuf = '';
@@ -333,15 +357,12 @@ try {
   await els['perm-readwrite'].onclick();
   const okSend = await mcpRpc(6, 'tools/call', { name: 'send_serial_input', arguments: { com: 'COM42', text: 'MCP_HELLO', appendNewline: true } });
   assert(!okSend.result.isError, 'MCP write succeeds once authorized');
-  await until(() => one.out.includes('MCP_HELLO'), 'MCP command echoed on serial bridge');
+  await until(() => mcpSession.out.includes('MCP_HELLO'), 'MCP command echoed on serial bridge');
   mcp.stdin.end();
   await until(() => mcp.closed, 'MCP server exited cleanly on stdin close');
 
-  // Verify same-port handover on COM42
-  const replacement = spawnChild('session.mjs', ['COM42', '115200', hubExe, '44444444444444444444444444444444']);
-  await until(() => one.closed && replacement.out.includes('DEVICE_READY'), 'same-port handover');
-  replacement.stdin.end(Buffer.from([29]));
-  await until(() => replacement.closed, 'replacement closed cleanly');
+  mcpSession.stdin.end(Buffer.from([29]));
+  await until(() => mcpSession.closed, 'mcp test session closed cleanly');
 
   // Verify theme persistence across random-port restarts
   const themeRes = await fetch(new URL('/api/preference', url), {

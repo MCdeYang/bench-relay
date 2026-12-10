@@ -536,22 +536,106 @@ select:focus, input:focus, textarea:focus {
 input.mono, textarea.mono { font-family: var(--mono); font-size: 11.5px; }
 textarea.mono { resize: vertical; line-height: 1.45; }
 
-.check-toggle {
+.switch-row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--tonal-3);
+  cursor: pointer;
+  margin-bottom: 12px;
+  user-select: none;
+  transition: border-color 0.16s, background-color 0.16s;
+}
+.switch-row:hover {
+  border-color: var(--border-strong);
+}
+.switch-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.switch-copy strong {
   font-size: 12.5px;
   font-weight: 600;
   color: var(--text);
-  cursor: pointer;
-  margin-bottom: 10px;
 }
-.check-toggle input[type="checkbox"] {
-  width: 15px;
-  height: 15px;
+.switch-copy small {
+  font-size: 11px;
+  color: var(--text-3);
+}
+.switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  width: 40px;
+  height: 22px;
+}
+.switch input {
+  position: absolute;
+  opacity: 0;
+  width: 100%;
+  height: 100%;
   margin: 0;
-  accent-color: var(--accent);
   cursor: pointer;
+  z-index: 2;
+}
+.switch-track {
+  position: relative;
+  width: 40px;
+  height: 22px;
+  border-radius: 999px;
+  background: var(--tonal-4);
+  border: 1px solid var(--border-strong);
+  transition: background-color 0.2s var(--ease-out), border-color 0.2s var(--ease-out);
+}
+.switch-track::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
+  transition: transform 0.22s var(--ease-spring);
+}
+.switch input:checked + .switch-track {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.switch input:checked + .switch-track::after {
+  transform: translateX(18px);
+}
+.switch input:focus-visible + .switch-track {
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+.inline-result {
+  margin-top: 10px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--tonal-3);
+  color: var(--text-2);
+  font-size: 12px;
+  line-height: 1.45;
+  word-break: break-word;
+}
+.inline-result.ok {
+  background: var(--ok-bg);
+  border-color: var(--ok-border);
+  color: var(--ok);
+}
+.inline-result.err {
+  background: var(--err-bg);
+  border-color: var(--err-border);
+  color: var(--err);
 }
 
 .inline-link-btn {
@@ -1340,15 +1424,21 @@ details summary {
               <div class="card-head">
                 <h2 class="card-title">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 3v3m0 12v3M3 12h3m12 0h3M5.6 5.6l2.1 2.1m8.6 8.6 2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/></svg>
-                  终端 AI 幽灵补全
+                  终端命令行提示
                 </h2>
                 <span id="ai-state-tag" class="tag">未启用</span>
               </div>
-              <p class="card-sub">在 MobaXterm 终端输入命令时以灰色字显示实时预测，按方向右键 <kbd>→</kbd> 补全（绝不自动回车）。支持 OpenAI 兼容接口（DeepSeek / OpenAI / 本地 Ollama）。</p>
+              <p class="card-sub">停在命令提示符输入时显示灰字提示，按 <kbd>→</kbd> 采纳（不自动回车，不干扰日志输出），跨会话持久化记忆历史命令。</p>
 
-              <label class="check-toggle">
-                <input id="ai-enabled" type="checkbox">
-                <span>启用终端灰色幽灵补全</span>
+              <label class="switch-row" for="ai-enabled">
+                <span class="switch-copy">
+                  <strong>启用命令行提示</strong>
+                  <small>配置模型接口并点击保存设置后生效</small>
+                </span>
+                <span class="switch">
+                  <input id="ai-enabled" type="checkbox" role="switch">
+                  <span class="switch-track"></span>
+                </span>
               </label>
 
               <div class="field">
@@ -1368,29 +1458,30 @@ details summary {
               </div>
 
               <div class="history-actions" style="margin-top:10px">
-                <button type="button" id="ai-save" class="primary sm">保存 AI 设置</button>
+                <button type="button" id="ai-save" class="primary sm">保存设置</button>
                 <button type="button" id="ai-test" class="sm">测试连通性</button>
                 <button type="button" id="ai-clear-key" class="sm danger">清除密钥</button>
               </div>
+              <div id="ai-test-result" class="inline-result" hidden role="status"></div>
             </div>
 
             <div class="card">
               <div class="card-head">
                 <h2 class="card-title">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 9h8M8 13h5"/></svg>
-                  Agent 接入（Skill 为主 · 可选 MCP）
+                  MCP 接入
                 </h2>
-                <span class="tag ok">Skill 兼容</span>
+                <span class="tag ok">stdio</span>
               </div>
-              <p class="card-sub">现有 <strong>bench-relay Skill</strong> 可直接沿用本地会话套接字（<code>sessions/COMx.json</code>）；若需接入仅支持标准 MCP 的客户端，可复制下方配置：</p>
+              <p class="card-sub">复制下方配置到 MCP 客户端即可读写串口（默认只读，写入需先授权）。</p>
 
               <div class="field">
-                <label for="mcp-config-json">标准 MCP 客户端配置 (stdio)</label>
-                <textarea id="mcp-config-json" class="mono" rows="7" readonly></textarea>
+                <label for="mcp-config-json">客户端配置 JSON</label>
+                <textarea id="mcp-config-json" class="mono" rows="5" readonly></textarea>
               </div>
 
               <div class="history-actions">
-                <button type="button" id="copy-mcp-config" class="sm">复制 MCP 配置</button>
+                <button type="button" id="copy-mcp-config" class="sm">复制配置</button>
               </div>
             </div>
           </div>
@@ -2020,6 +2111,14 @@ if (saveAliasBtn) {
   };
 }
 
+function showAiTestResult(text, kind = '') {
+  const box = document.getElementById('ai-test-result');
+  if (!box) return;
+  box.hidden = !text;
+  box.textContent = text || '';
+  box.className = 'inline-result' + (kind ? ' ' + kind : '');
+}
+
 const aiSaveBtn = document.getElementById('ai-save');
 if (aiSaveBtn) {
   aiSaveBtn.onclick = async () => {
@@ -2032,8 +2131,11 @@ if (aiSaveBtn) {
         apiKey: document.getElementById('ai-api-key').value
       });
       syncAiFields(res.ai);
-      message('AI 幽灵补全配置已保存，已开启会话同步生效。');
+      const okMsg = '命令行提示设置已保存，已同步到当前会话。';
+      showAiTestResult(okMsg, 'ok');
+      message(okMsg);
     } catch (e) {
+      showAiTestResult(e.message, 'err');
       message(e.message, true);
     } finally {
       aiSaveBtn.disabled = false;
@@ -2052,8 +2154,10 @@ if (aiClearKeyBtn) {
         clearKey: true
       });
       syncAiFields(res.ai);
+      showAiTestResult('已清除保存的 API Key。', '');
       message('已清除保存的 API Key。');
     } catch (e) {
+      showAiTestResult(e.message, 'err');
       message(e.message, true);
     }
   };
@@ -2064,15 +2168,20 @@ if (aiTestBtn) {
   aiTestBtn.onclick = async () => {
     aiTestBtn.disabled = true;
     aiTestBtn.textContent = '测试中...';
+    showAiTestResult('正在测试模型接口连通性...', '');
     try {
       const res = await api('/api/ai/test', 'POST', {
         baseUrl: document.getElementById('ai-base-url').value.trim(),
         model: document.getElementById('ai-model').value.trim(),
         apiKey: document.getElementById('ai-api-key').value
       });
-      message(`AI 接口连通成功（延迟 ${res.latencyMs}ms，返回: ${res.reply || 'ok'}）。`);
+      const okMsg = `模型连通成功（${res.model || ''}，延迟 ${res.latencyMs}ms，返回: ${res.reply || 'ok'}）。`;
+      showAiTestResult(okMsg, 'ok');
+      message(okMsg);
     } catch (e) {
-      message(e.message, true);
+      const errMsg = `连通失败：${e.message}`;
+      showAiTestResult(errMsg, 'err');
+      message(errMsg, true);
     } finally {
       aiTestBtn.disabled = false;
       aiTestBtn.textContent = '测试连通性';

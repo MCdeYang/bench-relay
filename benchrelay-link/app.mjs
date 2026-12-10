@@ -660,7 +660,7 @@ const server = http.createServer(async (req, res) => {
       const baseUrl = String(data.baseUrl || '').trim().replace(/\/+$/, '');
       const model = String(data.model || '').trim();
       if (baseUrl && !/^https?:\/\/.+/.test(baseUrl)) throw Error('API Base URL 必须以 http:// 或 https:// 开头。');
-      if (enabled && (!baseUrl || !model)) throw Error('启用 AI 幽灵补全时，请填写 Base URL 和 Model。');
+      if (enabled && (!baseUrl || !model)) throw Error('启用命令行提示时，请填写 Base URL 和 Model。');
       const prevKey = config.ai?.apiKey || '';
       const apiKey = data.clearKey ? '' : (typeof data.apiKey === 'string' && data.apiKey.trim() ? data.apiKey.trim() : prevKey);
       await saveConfig({ ...config, ai: { enabled, baseUrl, apiKey, model } });
@@ -693,21 +693,34 @@ const server = http.createServer(async (req, res) => {
           body: JSON.stringify({
             model,
             temperature: 0,
-            max_tokens: 12,
+            max_tokens: 32,
             messages: [{ role: 'user', content: 'Complete Linux command suffix for "logread -". Reply only "f".' }]
           })
         });
         const bodyText = await r.text();
-        if (!r.ok) throw Error(`API 返回 ${r.status}: ${bodyText.slice(0, 140)}`);
-        const json = JSON.parse(bodyText);
-        const reply = String(json?.choices?.[0]?.message?.content || '').trim();
+        if (!r.ok) throw Error(`API 返回 HTTP ${r.status}: ${bodyText.slice(0, 160)}`);
+        let json;
+        try {
+          json = JSON.parse(bodyText);
+        } catch {
+          throw Error(`接口返回非 JSON 内容 (${endpoint}): ${bodyText.slice(0, 120)}`);
+        }
+        if (!Array.isArray(json?.choices) || !json.choices.length) {
+          throw Error(`接口未返回 choices 字段 (${endpoint})，请检查 Base URL（是否需包含 /v1）或 Model 名称。`);
+        }
+        const msg = json.choices[0]?.message || {};
+        const reply = String(msg.content || msg.reasoning_content || '').trim();
         res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({
           ok: true,
           latencyMs: Date.now() - t0,
+          endpoint,
+          model,
           reply
         }));
       } catch (err) {
-        throw Error(err.name === 'AbortError' ? '连接 AI 接口超时（7s）。' : err.message);
+        if (err.name === 'AbortError') throw Error(`连接接口超时（7s）：${endpoint}`);
+        const cause = err.cause?.message || err.cause?.code || '';
+        throw Error(cause ? `${err.message} (${cause})` : err.message);
       } finally {
         clearTimeout(t);
       }

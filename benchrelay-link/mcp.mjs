@@ -146,18 +146,18 @@ async function sendSerialInput(com, text, appendNewline = false, waitMs = 300) {
 const TOOLS = [
   {
     name: 'list_serial_sessions',
-    description: 'List active BenchRelay Link serial bridge sessions, including COM port, user alias, baud rate, connection status, and read-only/read-write authorization mode.',
+    description: 'List active COM sessions (alias, baud, connected, mode).',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false }
   },
   {
     name: 'read_serial_output',
-    description: 'Read recent serial console output from the in-memory ring buffer of an active BenchRelay Link session (always allowed in read-only mode; never reads disk logs).',
+    description: 'Read recent buffered output of a COM session (always allowed in readonly).',
     inputSchema: {
       type: 'object',
       properties: {
-        com: { type: 'string', description: 'COM port name, e.g. COM3' },
-        bytes: { type: 'integer', description: 'Max trailing bytes to read (256-16384, default 8192)' },
-        stripAnsi: { type: 'boolean', description: 'Strip ANSI escape sequences (default true)' }
+        com: { type: 'string', description: 'COM port, e.g. COM5' },
+        bytes: { type: 'integer', description: 'Trailing bytes (256-16384, default 8192)' },
+        stripAnsi: { type: 'boolean', description: 'Strip ANSI codes (default true)' }
       },
       required: ['com'],
       additionalProperties: false
@@ -165,14 +165,14 @@ const TOOLS = [
   },
   {
     name: 'send_serial_input',
-    description: 'Send command/bytes to an active serial session. Only succeeds if the engineer has explicitly authorized read-write mode in BenchRelay Link UI or via Ctrl+G.',
+    description: 'Write command/text to a COM session (requires readwrite mode).',
     inputSchema: {
       type: 'object',
       properties: {
-        com: { type: 'string', description: 'COM port name, e.g. COM3' },
-        text: { type: 'string', description: 'Command or text to write to the serial port' },
-        appendNewline: { type: 'boolean', description: 'Append carriage return (\\r) after text (default false)' },
-        waitMs: { type: 'integer', description: 'Milliseconds to capture immediate output after sending (50-3000, default 300)' }
+        com: { type: 'string', description: 'COM port, e.g. COM5' },
+        text: { type: 'string', description: 'Text or command to send' },
+        appendNewline: { type: 'boolean', description: 'Append \\r (default false)' },
+        waitMs: { type: 'integer', description: 'Wait ms for output (50-3000, default 300)' }
       },
       required: ['com', 'text'],
       additionalProperties: false

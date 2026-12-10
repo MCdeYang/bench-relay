@@ -45,25 +45,150 @@ function appendRing(bytes) {
   }
 }
 
-// --- Inline AI / Local Ghost-Text Completion Engine ---
+// --- Inline AI / Local Command-Line Hint Engine ---
 const EMBEDDED_COMMANDS = [
-  'uci show', 'uci commit', 'uci set ', 'uci get ',
+  'uci show', 'uci show network', 'uci show wireless', 'uci commit', 'uci set ', 'uci get ',
   'opkg update', 'opkg install ', 'opkg list-installed',
   'logread -f', 'logread -l 100', 'dmesg | tail -n 50',
-  'cat /proc/mtd', 'cat /proc/cpuinfo', 'cat /etc/openwrt_release',
-  'ifconfig', 'ip addr show', 'ip route show', 'iwinfo',
-  'ps w', 'top -d 1', 'df -h', 'free -m', 'netstat -tulnp',
+  'cat /proc/mtd', 'cat /proc/cpuinfo', 'cat /etc/openwrt_release', 'cat /etc/config/network',
+  'ifconfig', 'ip addr show', 'ip route show', 'iwinfo', 'brctl show',
+  'ubus list', 'ubus call ', '/etc/init.d/',
+  'ps w', 'top -d 1', 'df -h', 'free -m', 'netstat -tulnp', 'ss -tulnp', 'tcpdump -i ',
   'sysupgrade -n ', 'reboot', 'poweroff',
   'printenv', 'setenv ', 'saveenv', 'tftpboot ', 'bootm ', 'md.b ', 'ping '
 ];
-const sessionCmdHistory = [];
+const cmdHistoryFile = path.join(configDir, 'cmd-history.json');
+const CMD_HISTORY_MAX = 1000;
+let cmdHistory = [];
+let cmdHistoryMtime = 0;
+let pendingHistorySave = new Map();
+let historySaveTimer = null;
+let historyWriteQueue = Promise.resolve();
+
+function normalizeHistoryEntry(raw) {
+  if (!raw || typeof raw.cmd !== 'string') return null;
+  const cmd = raw.cmd.trim();
+  if (cmd.length < 2 || cmd.length > 200 || /[\x00-\x1f\x7f]/.test(cmd)) return null;
+  const count = Number.isFinite(raw.count) && raw.count > 0 ? Math.min(100000, Math.floor(raw.count)) : 1;
+  const lastUsed = Number.isFinite(raw.lastUsed) && raw.lastUsed > 0 ? raw.lastUsed : Date.now();
+  const ports = Array.isArray(raw.ports)
+    ? raw.ports.filter(p => typeof p === 'string' && /^COM[1-9]\d{0,3}$/.test(p)).slice(0, 8)
+    : [];
+  return { cmd, count, lastUsed, ports };
+}
+
+function mergeHistoryLists(base, incoming) {
+  const map = new Map();
+  for (const raw of [...base, ...incoming]) {
+    const item = normalizeHistoryEntry(raw);
+    if (!item) continue;
+    const prev = map.get(item.cmd);
+    if (!prev) {
+      map.set(item.cmd, item);
+    } else {
+      const mergedPorts = [...new Set([...item.ports, ...prev.ports])].slice(0, 8);
+      map.set(item.cmd, {
+        cmd: item.cmd,
+        count: Math.max(prev.count, item.count),
+        lastUsed: Math.max(prev.lastUsed, item.lastUsed),
+        ports: mergedPorts
+      });
+    }
+  }
+  const now = Date.now();
+  return [...map.values()]
+    .sort((a, b) => {
+      const scoreA = a.count * 3 + Math.max(0, 100 - (now - a.lastUsed) / 3600000);
+      const scoreB = b.count * 3 + Math.max(0, 100 - (now - b.lastUsed) / 3600000);
+      return scoreB - scoreA || b.lastUsed - a.lastUsed;
+    })
+    .slice(0, CMD_HISTORY_MAX);
+}
+
+async function loadCmdHistory() {
+  try {
+    const st = await fs.stat(cmdHistoryFile);
+    if (st.mtimeMs === cmdHistoryMtime) return cmdHistory;
+    const parsed = JSON.parse(await fs.readFile(cmdHistoryFile, 'utf8'));
+    if (Array.isArray(parsed)) {
+      cmdHistory = mergeHistoryLists(parsed, [...pendingHistorySave.values()]);
+      cmdHistoryMtime = st.mtimeMs;
+    }
+  } catch {
+    // Missing or unreadable history file starts empty
+  }
+  return cmdHistory;
+}
+await loadCmdHistory();
+
+function flushCmdHistory() {
+  clearTimeout(historySaveTimer);
+  historySaveTimer = null;
+  if (!pendingHistorySave.size) return historyWriteQueue;
+  const delta = new Map(pendingHistorySave);
+  pendingHistorySave.clear();
+
+  const task = historyWriteQueue.then(async () => {
+    let disk = [];
+    try {
+      const parsed = JSON.parse(await fs.readFile(cmdHistoryFile, 'utf8'));
+      if (Array.isArray(parsed)) disk = parsed;
+    } catch {}
+    const map = new Map();
+    for (const raw of disk) {
+      const item = normalizeHistoryEntry(raw);
+      if (item) map.set(item.cmd, item);
+    }
+    for (const [cmd, inc] of delta.entries()) {
+      const prev = map.get(cmd);
+      if (!prev) {
+        map.set(cmd, inc);
+      } else {
+        map.set(cmd, {
+          cmd,
+          count: Math.min(100000, prev.count + inc.addedCount),
+          lastUsed: Math.max(prev.lastUsed, inc.lastUsed),
+          ports: [...new Set([com, ...prev.ports])].slice(0, 8)
+        });
+      }
+    }
+    cmdHistory = mergeHistoryLists([], [...map.values()]);
+    const tmp = `${cmdHistoryFile}.${crypto.randomBytes(6).toString('hex')}.tmp`;
+    await fs.writeFile(tmp, JSON.stringify(cmdHistory) + '\n', { mode: 0o600 });
+    await fs.rename(tmp, cmdHistoryFile);
+    try { cmdHistoryMtime = (await fs.stat(cmdHistoryFile)).mtimeMs; } catch {}
+  });
+  historyWriteQueue = task.catch(() => {});
+  return historyWriteQueue;
+}
+
 function rememberTypedCommand(cmd) {
   const clean = cmd.trim();
-  if (clean.length < 2 || clean.length > 160) return;
-  const idx = sessionCmdHistory.indexOf(clean);
-  if (idx >= 0) sessionCmdHistory.splice(idx, 1);
-  sessionCmdHistory.unshift(clean);
-  if (sessionCmdHistory.length > 40) sessionCmdHistory.length = 40;
+  if (clean.length < 2 || clean.length > 200 || /[\x00-\x1f\x7f]/.test(clean)) return;
+  const now = Date.now();
+  const prev = pendingHistorySave.get(clean);
+  pendingHistorySave.set(clean, {
+    cmd: clean,
+    count: (prev?.count || 0) + 1,
+    addedCount: (prev?.addedCount || 0) + 1,
+    lastUsed: now,
+    ports: [com]
+  });
+  const memIdx = cmdHistory.findIndex(x => x.cmd === clean);
+  if (memIdx >= 0) {
+    const existing = cmdHistory[memIdx];
+    cmdHistory[memIdx] = {
+      cmd: clean,
+      count: existing.count + 1,
+      lastUsed: now,
+      ports: [...new Set([com, ...existing.ports])].slice(0, 8)
+    };
+  } else {
+    cmdHistory.unshift({ cmd: clean, count: 1, lastUsed: now, ports: [com] });
+    if (cmdHistory.length > CMD_HISTORY_MAX) cmdHistory.length = CMD_HISTORY_MAX;
+  }
+  clearTimeout(historySaveTimer);
+  historySaveTimer = setTimeout(() => { flushCmdHistory(); }, 400);
 }
 
 let aiConfig = { enabled: false, baseUrl: '', apiKey: '', model: '' };
@@ -88,8 +213,17 @@ async function loadAiConfig() {
 }
 await loadAiConfig();
 
+const PROMPT_RE = /(?:^|[\r\n])(?:[\w.-]+@[\w.-]+:[^\r\n]{0,120}[#$]|(?:~|\/[^\r\n]{0,120})\s*[#$]|(?:root|admin|console|OpenWrt|LEDE|MeshLink)[^\r\n]{0,40}[#$>]|=>|U-Boot>)\s*$/;
+const PASSWORD_PROMPT_RE = /(?:^|[\r\n])[^\r\n]{0,60}(?:password|passphrase|pin|login)\s*:\s*$/i;
+const ALT_SCREEN_ENTER_RE = /\x1b\[\?(?:1049|47|1047)h/;
+const ALT_SCREEN_EXIT_RE = /\x1b\[\?(?:1049|47|1047)l/;
+const stripAnsi = text => String(text || '').replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '');
+
 let typedBuffer = '';
 let cursorAtEnd = true;
+let inAltScreen = false;
+let inSensitivePrompt = false;
+let logBurstUntil = 0;
 let ghostSuffix = '';
 let ghostDebounce = null;
 let ghostRedrawTimer = null;
@@ -105,27 +239,61 @@ function clearGhost() {
   }
 }
 
+function canShowHintNow() {
+  return !closed && !inAltScreen && !inSensitivePrompt && cursorAtEnd && Date.now() >= logBurstUntil;
+}
+
 function renderGhost(suffix) {
-  if (!suffix || !cursorAtEnd || closed) return;
+  if (!suffix || !canShowHintNow()) return;
   if (ghostSuffix) process.stdout.write('\x1b[K');
   ghostSuffix = suffix;
   // Save cursor, write dim grey ghost text, reset SGR, restore cursor
   process.stdout.write(`\x1b7\x1b[90m${suffix}\x1b[0m\x1b8`);
 }
 
+function rankHistoryScore(item, prefix, now) {
+  const samePortBonus = item.ports.includes(com) ? 200 : 0;
+  const ageHours = Math.max(0, (now - item.lastUsed) / 3600000);
+  const recencyBonus = Math.max(0, 120 - ageHours * 2);
+  const tokenBonus = prefix && item.cmd.startsWith(prefix) ? 300 : 0;
+  return tokenBonus + samePortBonus + item.count * 12 + recencyBonus;
+}
+
 function localSuggestionFor(prefix) {
   if (!prefix || prefix.length < 2) return '';
-  for (const item of sessionCmdHistory) {
-    if (item.startsWith(prefix) && item.length > prefix.length) {
-      return item.slice(prefix.length);
+  const now = Date.now();
+  let best = null;
+  let bestScore = -1;
+  for (const item of cmdHistory) {
+    if (item.cmd.startsWith(prefix) && item.cmd.length > prefix.length) {
+      const s = rankHistoryScore(item, prefix, now);
+      if (s > bestScore) {
+        bestScore = s;
+        best = item.cmd;
+      }
     }
   }
+  if (best) return best.slice(prefix.length);
   for (const item of EMBEDDED_COMMANDS) {
     if (item.startsWith(prefix) && item.length > prefix.length) {
       return item.slice(prefix.length);
     }
   }
   return '';
+}
+
+function selectHistoryContext(prefix) {
+  if (!cmdHistory.length) return [];
+  const now = Date.now();
+  const firstToken = prefix.trim().split(/\s+/)[0] || '';
+  return [...cmdHistory]
+    .sort((a, b) => {
+      const boostA = firstToken && a.cmd.startsWith(firstToken) ? 250 : 0;
+      const boostB = firstToken && b.cmd.startsWith(firstToken) ? 250 : 0;
+      return (rankHistoryScore(b, prefix, now) + boostB) - (rankHistoryScore(a, prefix, now) + boostA);
+    })
+    .slice(0, 25)
+    .map(x => x.cmd);
 }
 
 function sanitizeCompletion(raw, prefix) {
@@ -139,15 +307,21 @@ function sanitizeCompletion(raw, prefix) {
 async function fetchLlmSuggestion(prefix, signal) {
   const cfg = await loadAiConfig();
   if (!cfg.enabled || !cfg.baseUrl || !cfg.model) return '';
-  const tailText = ringBuffer.subarray(Math.max(0, ringBuffer.length - 1800))
-    .toString('utf8')
-    .replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '')
-    .replace(/[\x00-\x08\x0b-\x1f\x7f]/g, '');
+  await loadCmdHistory();
+  const tailText = stripAnsi(
+    ringBuffer.subarray(Math.max(0, ringBuffer.length - 1800)).toString('utf8')
+  ).replace(/[\x00-\x08\x0b-\x1f\x7f]/g, '');
+  const historyCtx = selectHistoryContext(prefix);
   const endpoint = cfg.baseUrl.endsWith('/chat/completions')
     ? cfg.baseUrl
     : `${cfg.baseUrl}/chat/completions`;
   const headers = { 'Content-Type': 'application/json' };
   if (cfg.apiKey) headers.Authorization = `Bearer ${cfg.apiKey}`;
+  const userContent = [
+    historyCtx.length ? `Persisted command history:\n${historyCtx.join('\n')}` : '',
+    `Recent terminal output:\n${tailText.slice(-900)}`,
+    `Typed prefix: ${prefix}`
+  ].filter(Boolean).join('\n\n');
   const res = await fetch(endpoint, {
     method: 'POST',
     headers,
@@ -155,15 +329,15 @@ async function fetchLlmSuggestion(prefix, signal) {
     body: JSON.stringify({
       model: cfg.model,
       temperature: 0.1,
-      max_tokens: 40,
+      max_tokens: 48,
       messages: [
         {
           role: 'system',
-          content: 'You are an inline terminal command autocomplete engine for embedded Linux/OpenWrt/U-Boot serial consoles. Given recent terminal output and the user\'s typed command prefix, output ONLY the remaining suffix characters to complete the command on a single line. No markdown, no quotes, no explanation, no newline. Output empty string if unsure.'
+          content: 'You are an inline terminal command autocomplete engine for embedded Linux/OpenWrt/U-Boot serial consoles. Given persisted user command history, recent terminal output, and the user\'s typed command prefix, output ONLY the remaining suffix characters to complete the command on a single line. No markdown, no quotes, no explanation, no newline. Output empty string if unsure.'
         },
         {
           role: 'user',
-          content: `Recent output:\n${tailText.slice(-900)}\n\nTyped prefix: ${prefix}`
+          content: userContent
         }
       ]
     })
@@ -176,32 +350,36 @@ async function fetchLlmSuggestion(prefix, signal) {
 
 function scheduleSuggestions() {
   clearTimeout(ghostDebounce);
+  clearTimeout(ghostRedrawTimer);
   if (ghostAbort) {
     ghostAbort.abort();
     ghostAbort = null;
   }
-  if (!aiConfig.enabled || !cursorAtEnd || typedBuffer.length < 2) return;
+  if (!aiConfig.enabled || !cursorAtEnd || inAltScreen || inSensitivePrompt || typedBuffer.length < 2) return;
 
   const snapshot = typedBuffer;
+  const waitQuiet = Math.max(0, logBurstUntil - Date.now());
+  const localDelay = Math.max(35, waitQuiet);
+  const aiDelay = Math.max(320, waitQuiet + 80);
+
   const local = localSuggestionFor(snapshot);
   if (local) {
-    clearTimeout(ghostRedrawTimer);
     ghostRedrawTimer = setTimeout(() => {
-      if (cursorAtEnd && typedBuffer === snapshot && pendingEchoCount === 0) {
+      if (canShowHintNow() && typedBuffer === snapshot && pendingEchoCount === 0) {
         renderGhost(local);
       }
-    }, 35);
+    }, localDelay);
   }
 
   ghostDebounce = setTimeout(async () => {
     const cfg = await loadAiConfig();
-    if (!cfg.enabled || !cursorAtEnd || typedBuffer !== snapshot) return;
+    if (!cfg.enabled || !canShowHintNow() || typedBuffer !== snapshot) return;
     const ctrl = new AbortController();
     ghostAbort = ctrl;
     const timerAbort = setTimeout(() => ctrl.abort(), 3500);
     try {
       const suffix = await fetchLlmSuggestion(snapshot, ctrl.signal);
-      if (suffix && cursorAtEnd && typedBuffer === snapshot && !ctrl.signal.aborted) {
+      if (suffix && canShowHintNow() && typedBuffer === snapshot && !ctrl.signal.aborted) {
         renderGhost(suffix);
       }
     } catch {
@@ -210,7 +388,7 @@ function scheduleSuggestions() {
       clearTimeout(timerAbort);
       if (ghostAbort === ctrl) ghostAbort = null;
     }
-  }, 350);
+  }, aiDelay);
 }
 
 const note = text => process.stdout.write(`\r\n[BenchRelay ${com}] ${text}\r\n`);
@@ -285,6 +463,7 @@ async function shutdown() {
   closed = true;
   note('Closing this session.');
   process.stdin.pause();
+  await flushCmdHistory();
   await endBridge();
   for (const socket of watchers) socket.destroy();
   if (sharing) await new Promise(resolve => sharing.close(resolve));
@@ -406,14 +585,41 @@ async function startBridge() {
     note('Connected. Agent sharing is read-only. Your keyboard remains active. Ctrl+G toggles agent write access; Ctrl+] exits.');
     socket.on('data', bytes => {
       appendRing(bytes);
+      const textChunk = bytes.toString('utf8');
+      if (ALT_SCREEN_ENTER_RE.test(textChunk)) {
+        inAltScreen = true;
+        clearGhost();
+        typedBuffer = '';
+        cursorAtEnd = true;
+      } else if (ALT_SCREEN_EXIT_RE.test(textChunk)) {
+        inAltScreen = false;
+      }
       if (pendingEchoCount > 0) {
         pendingEchoCount = Math.max(0, pendingEchoCount - bytes.length);
-      } else if (ghostSuffix && (bytes.includes(10) || bytes.length > 32 || bytes.includes(27))) {
-        // Asynchronous log/newline/ANSI output arrived: clear ghost text to prevent visual overlap
-        clearGhost();
-        if (bytes.includes(10)) {
-          typedBuffer = '';
-          cursorAtEnd = true;
+      } else if (!inAltScreen) {
+        const tailClean = stripAnsi(
+          ringBuffer.subarray(Math.max(0, ringBuffer.length - 512)).toString('utf8')
+        );
+        const endsWithNewline = /[\r\n]$/.test(tailClean);
+        let tailCheck = tailClean;
+        if (typedBuffer && tailCheck.endsWith(typedBuffer)) {
+          tailCheck = tailCheck.slice(0, -typedBuffer.length);
+        }
+        if (!endsWithNewline && PASSWORD_PROMPT_RE.test(tailCheck)) {
+          inSensitivePrompt = true;
+          clearGhost();
+        } else if (!endsWithNewline && PROMPT_RE.test(tailCheck)) {
+          inSensitivePrompt = false;
+          logBurstUntil = 0;
+        } else if (bytes.includes(10) || bytes.length > 32 || bytes.includes(27)) {
+          inSensitivePrompt = false;
+          clearGhost();
+          clearTimeout(ghostDebounce);
+          logBurstUntil = Date.now() + 260;
+          if (bytes.includes(10)) {
+            typedBuffer = '';
+            cursorAtEnd = true;
+          }
         }
       }
       if (!process.stdout.write(bytes)) {
@@ -553,9 +759,10 @@ process.stdin.on('data', buffer => {
         }
       } else if (byte === 13 || byte === 10) { // Enter
         clearGhost();
-        rememberTypedCommand(typedBuffer);
+        if (!inAltScreen && !inSensitivePrompt) rememberTypedCommand(typedBuffer);
         typedBuffer = '';
         cursorAtEnd = true;
+        inSensitivePrompt = false;
       } else if (byte === 3 || byte === 21 || byte === 4) { // Ctrl+C / Ctrl+U / Ctrl+D
         clearGhost();
         typedBuffer = '';

@@ -412,15 +412,17 @@ func main() {
       const h = fmt('Gemini 4 Hydrogen');
       const ne = fmt('Gemini Neon');
       const c = fmt('Gemini Carbon');
-      const cl = fmt('Claude Sonnet 4.5');
+      const op = fmt('Claude Opus 4.6');
+      const so = fmt('Claude Sonnet 4.6');
       const ds = fmt('DeepSeek-V3');
       assert(he.includes(' He ') && he.includes('[Gemini 4 Helium]') && he.includes('217;119;6'), 'Helium renders He symbol + gold badge');
       assert(h.includes(' H ') && h.includes('[Gemini 4 Hydrogen]') && h.includes('26;115;232'), 'Hydrogen renders H symbol + blue badge');
       assert(ne.includes(' Ne ') && ne.includes('[Gemini Neon]') && ne.includes('219;39;119'), 'Neon renders Ne symbol + magenta badge');
       assert(c.includes(' C ') && c.includes('[Gemini Carbon]') && c.includes('13;148;136'), 'Carbon renders C symbol + teal badge');
-      assert(cl.includes(' CL ') && cl.includes('[Claude Sonnet 4.5]') && cl.includes('204;102;51'), 'Claude renders CL symbol + terracotta badge');
-      assert(ds.includes(' DS ') && ds.includes('[DeepSeek-V3]') && ds.includes('77;107;254'), 'DeepSeek renders DS symbol + indigo badge');
-      assert(fmt('He').includes('[Gemini 4 Helium]') && fmt('ds').includes('[DeepSeek]'), 'shorthand aliases resolve to full model names');
+      assert(op.includes(' Op ') && op.includes('[Claude Opus 4.6]') && op.includes('217;119;87'), 'Claude Opus renders Op symbol + Claude orange badge');
+      assert(so.includes(' So ') && so.includes('[Claude Sonnet 4.6]') && so.includes('217;119;87'), 'Claude Sonnet renders So symbol + Claude orange badge');
+      assert(ds.includes(' DS ') && ds.includes('[DeepSeek-V3]') && ds.includes('77;107;254'), 'DeepSeek renders DS symbol + DeepSeek blue badge');
+      assert(fmt('He').includes('[Gemini 4 Helium]') && fmt('opus').includes('[Claude Opus]') && fmt('sonnet').includes('[Claude Sonnet]') && fmt('ds').includes('[DeepSeek]'), 'shorthand aliases resolve to full model names');
     }
     assert.throws(() => {
       execFileSync(process.execPath, [relayScript, 'write', '--com', 'COM42', '--agent', '<ACTUAL_MODEL>', '--cmd', 'uname -a'], { env: { ...process.env, LOCALAPPDATA: local }, stdio: 'pipe' });

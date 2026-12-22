@@ -403,9 +403,31 @@ func main() {
     assert(sshWriteOut.includes('make package/wmapd/compile'), 'ssh-relay write returns compact echoed command');
     await until(() => sshProc.out.slice(beforeNoticeOut).includes('WRITE START') && sshProc.out.slice(beforeNoticeOut).includes('[WinE2E]'), 'ssh-relay sends local ANSI WRITE START banner via noticePort');
 
-    // Verify relay.mjs check/read/write speed & compaction on COMx session is intact too
+    // Verify relay.mjs & ssh-relay.mjs model symbol badges (He, H, Ne, C, CL, DS) & placeholder guard
     const relayScript = 'C:/Users/Administrator/.agents/skills/benchrelay/scripts/relay.mjs';
-    assert((await fs.stat(relayScript)).isFile(), 'benchrelay relay.mjs exists');
+    const { formatAgent: fmtSerial } = await import(new URL('file:///' + relayScript).href);
+    const { formatAgent: fmtSsh } = await import(new URL('file:///' + sshSkillScript).href);
+    for (const fmt of [fmtSerial, fmtSsh]) {
+      const he = fmt('Gemini 4 Helium');
+      const h = fmt('Gemini 4 Hydrogen');
+      const ne = fmt('Gemini Neon');
+      const c = fmt('Gemini Carbon');
+      const cl = fmt('Claude Sonnet 4.5');
+      const ds = fmt('DeepSeek-V3');
+      assert(he.includes(' He ') && he.includes('[Gemini 4 Helium]') && he.includes('217;119;6'), 'Helium renders He symbol + gold badge');
+      assert(h.includes(' H ') && h.includes('[Gemini 4 Hydrogen]') && h.includes('26;115;232'), 'Hydrogen renders H symbol + blue badge');
+      assert(ne.includes(' Ne ') && ne.includes('[Gemini Neon]') && ne.includes('219;39;119'), 'Neon renders Ne symbol + magenta badge');
+      assert(c.includes(' C ') && c.includes('[Gemini Carbon]') && c.includes('13;148;136'), 'Carbon renders C symbol + teal badge');
+      assert(cl.includes(' CL ') && cl.includes('[Claude Sonnet 4.5]') && cl.includes('204;102;51'), 'Claude renders CL symbol + terracotta badge');
+      assert(ds.includes(' DS ') && ds.includes('[DeepSeek-V3]') && ds.includes('77;107;254'), 'DeepSeek renders DS symbol + indigo badge');
+      assert(fmt('He').includes('[Gemini 4 Helium]') && fmt('ds').includes('[DeepSeek]'), 'shorthand aliases resolve to full model names');
+    }
+    assert.throws(() => {
+      execFileSync(process.execPath, [relayScript, 'write', '--com', 'COM42', '--agent', '<ACTUAL_MODEL>', '--cmd', 'uname -a'], { env: { ...process.env, LOCALAPPDATA: local }, stdio: 'pipe' });
+    }, 'relay.mjs rejects unreplaced <ACTUAL_MODEL> placeholder');
+    assert.throws(() => {
+      execFileSync(process.execPath, [sshSkillScript, 'write', '--id', 'ssh_test1', '--agent', '<ACTUAL_MODEL>', '--cmd', 'git status'], { env: { ...process.env, LOCALAPPDATA: local }, stdio: 'pipe' });
+    }, 'ssh-relay.mjs rejects unreplaced <ACTUAL_MODEL> placeholder');
 
     // Ensure serial-only command does NOT pollute SSH hints, and SSH command persists to ssh-cmd-history.json only
     const sshNegStart = sshProc.out.length;

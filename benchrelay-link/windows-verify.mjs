@@ -422,7 +422,7 @@ func main() {
       assert(c.includes(' C ') && c.includes('[Gemini Carbon]') && c.includes('13;148;136'), 'Carbon renders C symbol + teal badge');
       assert(op.includes(' Op ') && op.includes('[Claude Opus 4.6]') && op.includes('217;119;87'), 'Claude Opus renders Op symbol + Claude orange badge');
       assert(so.includes(' So ') && so.includes('[Claude Sonnet 4.6]') && so.includes('217;119;87'), 'Claude Sonnet renders So symbol + Claude orange badge');
-      assert(glm.includes(' GLM ') && glm.includes('[glm-5.3-flash]') && glm.includes('66;104;250'), 'GLM renders GLM symbol + Zhipu brand blue badge');
+      assert(glm.includes(' GLM ') && glm.includes('[glm-5.3-flash]') && glm.includes('22;163;74'), 'GLM renders GLM symbol + distinct green badge');
       assert(ds.includes(' DS ') && ds.includes('[deepseek-flash]') && ds.includes('77;107;254'), 'DeepSeek renders DS symbol + DeepSeek blue badge');
       assert(fmt('He').includes('[Gemini 4 Helium]') && fmt('opus').includes('[Claude Opus]') && fmt('sonnet').includes('[Claude Sonnet]') && fmt('glm').includes('[glm-5.3-flash]') && fmt('ds').includes('[deepseek-flash]'), 'shorthand aliases resolve to full model names');
     }

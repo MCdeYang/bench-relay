@@ -392,6 +392,16 @@ func main() {
     assert.throws(() => {
       execFileSync(process.execPath, [sshSkillScript, 'check', '--cmd', 'echo bad > /etc/hosts'], { stdio: 'pipe' });
     }, 'ssh-relay red-line blocks /etc/ writes');
+    assert.throws(() => {
+      execFileSync(process.execPath, [sshSkillScript, 'check', '--cmd', 'git diff > /tmp/fix.diff'], { stdio: 'pipe' });
+    }, 'ssh-relay red-line blocks writing diffs to /tmp');
+    assert.throws(() => {
+      execFileSync(process.execPath, [sshSkillScript, 'check', '--cmd', 'make V=s | tee /tmp/build.log'], { stdio: 'pipe' });
+    }, 'ssh-relay red-line blocks writing logs to /tmp');
+    assert.throws(() => {
+      execFileSync(process.execPath, [sshSkillScript, 'check', '--cmd', 'TMPDIR=/tmp make'], { stdio: 'pipe' });
+    }, 'ssh-relay red-line blocks TMPDIR=/tmp');
+    execFileSync(process.execPath, [sshSkillScript, 'check', '--cmd', 'mkdir -p ~/misc && git diff > ~/misc/fix.diff'], { stdio: 'pipe' });
     execFileSync(process.execPath, [sshSkillScript, 'check', '--cmd', 'make package/wmapd/compile V=s -j8'], { stdio: 'pipe' });
 
     const beforeNoticeOut = sshProc.out.length;

@@ -1090,24 +1090,24 @@ details summary {
   gap: 5px;
 }
 
-/* Circular Status Orbs (Smooth Breathing Halo) */
+/* Circular Status Orbs (Ultra-Slow Smooth Breathing, No Blur Flicker) */
 @keyframes orbSpin {
   to { transform: rotate(360deg); }
 }
 
 @keyframes orbBreathSlow {
-  0%, 100% { transform: scale(0.92); opacity: 0.14; }
-  50%      { transform: scale(1.12); opacity: 0.36; }
+  0%, 100% { transform: scale(0.98); opacity: 0.08; }
+  50%      { transform: scale(1.06); opacity: 0.24; }
 }
 
 @keyframes orbBreathConnected {
-  0%, 100% { transform: scale(0.94); opacity: 0.22; }
-  50%      { transform: scale(1.15); opacity: 0.52; }
+  0%, 100% { transform: scale(0.98); opacity: 0.14; }
+  50%      { transform: scale(1.07); opacity: 0.38; }
 }
 
 @keyframes orbBreathBusy {
-  0%, 100% { transform: scale(0.92); opacity: 0.24; }
-  50%      { transform: scale(1.16); opacity: 0.58; }
+  0%, 100% { transform: scale(0.97); opacity: 0.18; }
+  50%      { transform: scale(1.08); opacity: 0.44; }
 }
 
 .overview-stage {
@@ -1174,17 +1174,13 @@ details summary {
 
 .orb-pulse-ring {
   position: absolute;
-  inset: -10px;
+  inset: -12px;
   border-radius: 50%;
-  background: radial-gradient(circle, var(--orb-color, var(--accent)) 0%, transparent 68%);
-  filter: blur(7px);
-  opacity: 0.14;
+  background: radial-gradient(circle, var(--orb-color, var(--accent)) 0%, transparent 66%);
+  opacity: 0.10;
   pointer-events: none;
-  will-change: transform, opacity;
-  animation: orbBreathSlow 4.4s ease-in-out infinite;
+  animation: orbBreathSlow 8s ease-in-out infinite;
 }
-.orb-card:nth-child(2) .orb-pulse-ring { animation-delay: -1.4s; }
-.orb-card:nth-child(3) .orb-pulse-ring { animation-delay: -2.8s; }
 
 .orb-spinner-ring {
   position: absolute;
@@ -1260,11 +1256,11 @@ details summary {
 }
 
 .orb-wrap[data-state="busy"] .orb-pulse-ring {
-  animation: orbBreathBusy 1.9s ease-in-out infinite;
+  animation: orbBreathBusy 3.2s ease-in-out infinite;
 }
 .orb-wrap[data-state="busy"] .orb-spinner-ring {
-  opacity: 0.9;
-  animation: orbSpin 1.6s linear infinite;
+  opacity: 0.75;
+  animation: orbSpin 2.8s linear infinite;
 }
 .orb-wrap[data-state="busy"] .orb-btn {
   border-color: var(--orb-color, var(--accent));
@@ -1274,7 +1270,7 @@ details summary {
   --orb-color: var(--ok);
 }
 .orb-wrap[data-state="connected"] .orb-pulse-ring {
-  animation: orbBreathConnected 4s ease-in-out infinite;
+  animation: orbBreathConnected 6.5s ease-in-out infinite;
 }
 .orb-wrap[data-state="connected"] .orb-btn {
   border-color: var(--ok);
@@ -1282,14 +1278,14 @@ details summary {
   box-shadow: 0 0 0 3px var(--ok-bg), var(--surface-shadow);
 }
 .orb-wrap[data-state="connected"] .orb-spinner-ring {
-  opacity: 0.28;
+  opacity: 0.22;
 }
 
 .orb-wrap[data-state="readwrite"] {
   --orb-color: var(--warn);
 }
 .orb-wrap[data-state="readwrite"] .orb-pulse-ring {
-  animation: orbBreathConnected 3.2s ease-in-out infinite;
+  animation: orbBreathConnected 5.5s ease-in-out infinite;
 }
 .orb-wrap[data-state="readwrite"] .orb-btn {
   border-color: var(--warn);
@@ -1367,8 +1363,8 @@ details summary {
 
 .scp-panes {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 84px minmax(0, 1fr);
-  gap: 10px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
   align-items: stretch;
 }
 
@@ -1472,12 +1468,12 @@ details summary {
 
 .scp-file-row {
   display: grid;
-  grid-template-columns: 22px minmax(0, 1fr) 68px 92px;
-  gap: 6px;
+  grid-template-columns: minmax(0, 1fr) 68px 92px;
+  gap: 8px;
   align-items: center;
-  padding: 5px 9px;
+  padding: 6px 10px;
   border-bottom: 1px solid var(--border);
-  cursor: pointer;
+  cursor: grab;
   user-select: none;
 }
 .scp-file-row:hover {
@@ -1519,22 +1515,7 @@ details summary {
   white-space: nowrap;
 }
 
-.scp-mid-actions {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 8px;
-}
 
-.scp-mid-actions button {
-  width: 100%;
-  padding: 8px 6px;
-  font-size: 11.5px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 3px;
-}
 
 .scp-pane-foot {
   padding: 6px 10px;
@@ -1569,7 +1550,6 @@ details summary {
 @media (max-width: 900px) {
   .orb-grid { grid-template-columns: 1fr; }
   .scp-panes { grid-template-columns: 1fr; }
-  .scp-mid-actions { flex-direction: row; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2186,26 +2166,9 @@ details summary {
                     <div class="empty-state" style="margin:14px">正在读取本地盘符与目录…</div>
                   </div>
                   <div class="scp-pane-foot">
-                    <span id="scp-local-summary">0 项 · 已选 0 项</span>
-                    <button type="button" id="scp-local-clear-sel" class="ghost sm">清空选择</button>
+                    <span id="scp-local-summary">0 项 · 拖拽到右栏即可 SCP 上传</span>
+                    <button type="button" id="scp-local-clear-sel" class="ghost sm">取消高亮</button>
                   </div>
-                </div>
-
-                <!-- Middle WinSCP Action Column -->
-                <div class="scp-mid-actions">
-                  <button type="button" id="scp-upload-btn" class="primary" title="通过 SCP 上传选中文件或直接拖拽到右侧目标板">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
-                    <span>上传</span>
-                  </button>
-                  <button type="button" id="scp-download-btn" title="通过 SCP 下载选中远端文件到本地目录">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 12H5m6-6-6 6 6 6"/></svg>
-                    <span>下载</span>
-                  </button>
-                  <button type="button" id="scp-preview-btn" title="查看当前选中的远端文件内容">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7Z"/><circle cx="12" cy="12" r="3"/></svg>
-                    <span>查看</span>
-                  </button>
-                  <span id="scp-status-tag" class="tag" style="justify-content:center">待连接</span>
                 </div>
 
                 <!-- Right Pane: Remote Board / Site Files -->
@@ -2213,7 +2176,10 @@ details summary {
                   <div class="scp-pane-head">
                     <div class="scp-pane-title-row">
                       <strong id="scp-remote-title">目标板 / 远端文件</strong>
-                      <span id="scp-remote-proto-tag" class="tag">SCP · 可拖放上传</span>
+                      <div style="display:flex;align-items:center;gap:5px;flex-shrink:0">
+                        <span id="scp-status-tag" class="tag">待连接</span>
+                        <span id="scp-remote-proto-tag" class="tag">拖拽即传</span>
+                      </div>
                     </div>
                     <div class="scp-path-row">
                       <input id="scp-remote-path" class="mono" value="/tmp" placeholder="输入远端目录按 Enter，如 /tmp 或 /etc/config">
@@ -2223,11 +2189,11 @@ details summary {
                     </div>
                   </div>
                   <div id="scp-remote-list" class="scp-file-list">
-                    <div class="empty-state" style="margin:14px">选择上方开发板站点（如 root@192.168.30.1）后点击「连接」查看远端文件；也可直接从左栏或 Windows 桌面拖拽文件到此框通过 SCP 上传。</div>
+                    <div class="empty-state" style="margin:14px">选择上方开发板站点后点「连接」列出文件。传输全部采用拖拽：从左栏或桌面拖入此面板自动 SCP 上传；从右栏拖回左栏自动 SCP 下载；双击远端文件可预览内容。</div>
                   </div>
                   <div class="scp-pane-foot">
-                    <span id="scp-remote-summary">未连接 · 已选 0 项</span>
-                    <button type="button" id="scp-remote-clear-sel" class="ghost sm">清空选择</button>
+                    <span id="scp-remote-summary">未连接 · 拖回左栏可下载 / 双击预览</span>
+                    <button type="button" id="scp-preview-btn" class="ghost sm" title="查看当前高亮选中的远端文本文件">查看选中</button>
                   </div>
                 </div>
               </div>
@@ -4571,9 +4537,7 @@ async function runScpUploadItems(items, targetRemoteDir) {
   const remoteDir = targetRemoteDir || document.getElementById('scp-remote-path')?.value.trim() || scpRemoteState.path || '/tmp';
   if (!site.target) return message('请先选择或编辑目标板站点（如 root@192.168.30.1）。', true);
   if (!items || !items.length) return message('请先选择或拖入要上传的文件。', true);
-  const btn = document.getElementById('scp-upload-btn');
   const tag = document.getElementById('scp-status-tag');
-  if (btn) btn.disabled = true;
   if (tag) { tag.textContent = '上传中…'; tag.className = 'tag warn'; }
   appendScpLog('开始 SCP 上传 ' + items.length + ' 项 -> ' + site.target + ':' + remoteDir);
   try {
@@ -4586,8 +4550,6 @@ async function runScpUploadItems(items, targetRemoteDir) {
     if (tag) { tag.textContent = '传输失败'; tag.className = 'tag err'; }
     appendScpLog('SCP 上传失败: ' + e.message, 'err');
     message(e.message, true);
-  } finally {
-    if (btn) btn.disabled = false;
   }
 }
 
@@ -4597,9 +4559,7 @@ async function runScpDownloadItems(items, targetLocalDir) {
   if (!site.target) return message('请先选择或编辑目标板站点。', true);
   if (!localDir) return message('请先打开目标本地目录。', true);
   if (!items || !items.length) return message('请先选择或拖入要下载的远端文件。', true);
-  const btn = document.getElementById('scp-download-btn');
   const tag = document.getElementById('scp-status-tag');
-  if (btn) btn.disabled = true;
   if (tag) { tag.textContent = '下载中…'; tag.className = 'tag warn'; }
   appendScpLog('开始 SCP 下载 ' + items.length + ' 项 -> ' + localDir);
   try {
@@ -4612,8 +4572,6 @@ async function runScpDownloadItems(items, targetLocalDir) {
     if (tag) { tag.textContent = '传输失败'; tag.className = 'tag err'; }
     appendScpLog('SCP 下载失败: ' + e.message, 'err');
     message(e.message, true);
-  } finally {
-    if (btn) btn.disabled = false;
   }
 }
 
@@ -4665,7 +4623,7 @@ function renderFileList(containerId, summaryId, state, side, onEnterDir, onPrevi
   box.replaceChildren();
   const header = document.createElement('div');
   header.className = 'scp-file-row header-row';
-  header.innerHTML = '<span></span><span>名称</span><span class="scp-file-size">大小</span><span class="scp-file-date">时间/权限</span>';
+  header.innerHTML = '<span>名称（直接拖拽传输）</span><span class="scp-file-size">大小</span><span class="scp-file-date">时间/权限</span>';
   box.append(header);
 
   if (!state.items.length) {
@@ -4675,21 +4633,13 @@ function renderFileList(containerId, summaryId, state, side, onEnterDir, onPrevi
     empty.textContent = '该目录为空（可直接拖拽文件到此区域）。';
     box.append(empty);
   } else {
-    for (const item of state.items) {
+    const rowRefs = [];
+    for (let idx = 0; idx < state.items.length; idx++) {
+      const item = state.items[idx];
       const row = document.createElement('div');
       row.className = 'scp-file-row' + (state.selected.has(item.path) ? ' selected' : '');
       row.draggable = true;
-
-      const cb = document.createElement('input');
-      cb.type = 'checkbox';
-      cb.checked = state.selected.has(item.path);
-      cb.onclick = e => {
-        e.stopPropagation();
-        if (cb.checked) state.selected.add(item.path);
-        else state.selected.delete(item.path);
-        row.classList.toggle('selected', cb.checked);
-        updatePaneSummary();
-      };
+      rowRefs.push({ item, row });
 
       const nameEl = document.createElement('div');
       nameEl.className = 'scp-file-name';
@@ -4714,11 +4664,21 @@ function renderFileList(containerId, summaryId, state, side, onEnterDir, onPrevi
         dtEl.textContent = item.perms || '-';
       }
 
-      row.onclick = () => {
-        if (state.selected.has(item.path)) state.selected.delete(item.path);
-        else state.selected.add(item.path);
-        cb.checked = state.selected.has(item.path);
-        row.classList.toggle('selected', cb.checked);
+      row.onclick = e => {
+        if (e.ctrlKey || e.metaKey) {
+          if (state.selected.has(item.path)) state.selected.delete(item.path);
+          else state.selected.add(item.path);
+          state.lastIndex = idx;
+        } else if (e.shiftKey && Number.isInteger(state.lastIndex)) {
+          const lo = Math.min(state.lastIndex, idx);
+          const hi = Math.max(state.lastIndex, idx);
+          for (let k = lo; k <= hi; k++) state.selected.add(state.items[k].path);
+        } else {
+          state.selected.clear();
+          state.selected.add(item.path);
+          state.lastIndex = idx;
+        }
+        for (const r of rowRefs) r.row.classList.toggle('selected', state.selected.has(r.item.path));
         updatePaneSummary();
       };
       row.ondblclick = () => {
@@ -4769,13 +4729,19 @@ function renderFileList(containerId, summaryId, state, side, onEnterDir, onPrevi
         };
       }
 
-      row.append(cb, nameEl, szEl, dtEl);
+      row.append(nameEl, szEl, dtEl);
       box.append(row);
     }
   }
 
   function updatePaneSummary() {
-    if (sum) sum.textContent = (state.items.length + ' 项 · 已选 ' + state.selected.size + ' 项');
+    if (sum) {
+      const base = state.items.length + ' 项';
+      const hint = side === 'local' ? '拖到右栏上传' : '拖到左栏下载 / 双击预览';
+      sum.textContent = state.selected.size > 0
+        ? (base + ' · 高亮 ' + state.selected.size + ' 项（' + hint + '）')
+        : (base + '（' + hint + '）');
+    }
   }
   updatePaneSummary();
 }
@@ -4942,10 +4908,7 @@ bindBtn('scp-local-mkdir', async () => {
 
 bindBtn('scp-remote-connect', () => loadRemoteDirectory());
 bindBtn('scp-remote-up', () => { if (scpRemoteState.parent) loadRemoteDirectory(scpRemoteState.parent); });
-bindBtn('scp-remote-clear-sel', () => {
-  scpRemoteState.selected.clear();
-  renderFileList('scp-remote-list', 'scp-remote-summary', scpRemoteState, 'remote', loadRemoteDirectory, previewRemoteFile);
-});
+
 bindBtn('scp-remote-mkdir', async () => {
   const site = getActiveScpSiteSpec();
   const base = document.getElementById('scp-remote-path')?.value.trim() || scpRemoteState.path || '/tmp';
@@ -4962,20 +4925,8 @@ bindBtn('scp-remote-mkdir', async () => {
 
 bindBtn('scp-preview-btn', () => {
   const first = [...scpRemoteState.selected][0];
-  if (!first) return message('请先在右侧远端面板勾选一个要查看的文件。', true);
+  if (!first) return message('请先单击选中一个远端文件，或直接双击该文件查看内容。', true);
   previewRemoteFile(first);
-});
-
-bindBtn('scp-upload-btn', () => {
-  const selectedPaths = [...scpLocalState.selected];
-  const items = selectedPaths.map(p => scpLocalState.items.find(x => x.path === p) || { path: p, kind: 'file' });
-  runScpUploadItems(items);
-});
-
-bindBtn('scp-download-btn', () => {
-  const selectedPaths = [...scpRemoteState.selected];
-  const items = selectedPaths.map(p => scpRemoteState.items.find(x => x.path === p) || { path: p, kind: 'file' });
-  runScpDownloadItems(items);
 });
 
 bindBtn('scp-clear-log', () => {

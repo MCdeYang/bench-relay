@@ -717,7 +717,7 @@ func main() {
   const headers2 = { 'X-BenchRelay-Token': token2, 'Content-Type': 'application/json' };
   assert(html2.includes('view-overview') && html2.includes('orb-ssh') && html2.includes('orb-serial') && html2.includes('orb-telnet'), 'UI includes overview circular orb showcase');
   assert(!html2.includes('@keyframes orbPulse') && html2.includes('@keyframes orbBreathSlow'), 'uses smooth breathing orb keyframes without strobe pulse');
-  assert(html2.includes('hide-to-tray-btn') && html2.includes('view-ssh') && html2.includes('scp-upload-btn') && html2.includes('runScpUploadOsFiles'), 'UI includes tray button and WinSCP dual-pane + drag-drop controls');
+  assert(html2.includes('hide-to-tray-btn') && html2.includes('view-ssh') && !html2.includes('scp-upload-btn') && html2.includes('runScpUploadItems') && html2.includes('runScpUploadOsFiles'), 'UI includes tray button and pure drag-drop WinSCP panes');
 
   // Verify closeToTray preference persistence
   const trayPrefRes = await (await fetch(new URL('/api/preference', url2), {

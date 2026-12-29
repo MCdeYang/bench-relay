@@ -713,6 +713,176 @@ func main() {
   })).json();
   assert.equal(status2.theme, 'dark', 'dark theme persisted in settings.json');
 
+  // Part 2b: Verify tray preference, editable SSH/SCP target sites, circular orbs & WinSCP dual-pane SCP E2E
+  const headers2 = { 'X-BenchRelay-Token': token2, 'Content-Type': 'application/json' };
+  assert(html2.includes('view-overview') && html2.includes('orb-ssh') && html2.includes('orb-serial') && html2.includes('orb-telnet'), 'UI includes overview circular orb showcase');
+  assert(html2.includes('hide-to-tray-btn') && html2.includes('view-ssh') && html2.includes('scp-upload-btn'), 'UI includes tray button and WinSCP dual-pane controls');
+
+  // Verify closeToTray preference persistence
+  const trayPrefRes = await (await fetch(new URL('/api/preference', url2), {
+    method: 'POST',
+    headers: headers2,
+    body: JSON.stringify({ closeToTray: false })
+  })).json();
+  assert.equal(trayPrefRes.closeToTray, false);
+  const stAfterPref = await (await fetch(new URL('/api/status', url2), { headers: headers2 })).json();
+  assert.equal(stAfterPref.closeToTray, false);
+  await fetch(new URL('/api/preference', url2), { method: 'POST', headers: headers2, body: JSON.stringify({ closeToTray: true }) });
+
+  // Verify editable SSH & SCP site save/edit endpoints
+  const siteCreateRes = await (await fetch(new URL('/api/ssh/site/save', url2), {
+    method: 'POST',
+    headers: headers2,
+    body: JSON.stringify({
+      alias: 'OpenWrt DUT',
+      target: 'root@192.168.30.1',
+      port: 22,
+      cwd: '/tmp',
+      identityFile: 'C:\\keys\\dut_ed25519',
+      legacyScp: true,
+      useYtmux: false,
+      mode: 'direct'
+    })
+  })).json();
+  assert.equal(siteCreateRes.ok, true);
+  assert.equal(siteCreateRes.site.legacyScp, true);
+  const savedSiteId = siteCreateRes.site.id;
+
+  const siteEditRes = await (await fetch(new URL('/api/ssh/site/save', url2), {
+    method: 'POST',
+    headers: headers2,
+    body: JSON.stringify({
+      id: savedSiteId,
+      alias: 'OpenWrt DUT Edited',
+      target: 'root@192.168.30.1',
+      port: 2222,
+      cwd: '/etc/config',
+      identityFile: 'C:\\keys\\dut_ed25519',
+      legacyScp: false,
+      useYtmux: true,
+      mode: 'direct'
+    })
+  })).json();
+  assert.equal(siteEditRes.ok, true);
+  assert.equal(siteEditRes.site.id, savedSiteId);
+  assert.equal(siteEditRes.site.port, 2222);
+  assert.equal(siteEditRes.site.alias, 'OpenWrt DUT Edited');
+
+  // Verify local filesystem drives, dir listing & mkdir
+  const drivesRes = await (await fetch(new URL('/api/fs/drives', url2), { headers: headers2 })).json();
+  assert(Array.isArray(drivesRes.drives) && drivesRes.drives.length >= 1, 'lists Windows drives');
+
+  const localWorkspace = path.join(root, 'scp-local-test');
+  await fs.mkdir(localWorkspace, { recursive: true });
+  const uploadSampleFile = path.join(localWorkspace, 'firmware.bin');
+  await fs.writeFile(uploadSampleFile, 'MOCK_FIRMWARE_PAYLOAD_123', 'utf8');
+
+  const mkLocalRes = await (await fetch(new URL('/api/fs/mkdir', url2), {
+    method: 'POST',
+    headers: headers2,
+    body: JSON.stringify({ path: localWorkspace, name: 'sub-configs' })
+  })).json();
+  assert.equal(mkLocalRes.ok, true);
+
+  const listLocalRes = await (await fetch(new URL('/api/fs/list', url2), {
+    method: 'POST',
+    headers: headers2,
+    body: JSON.stringify({ path: localWorkspace })
+  })).json();
+  assert.equal(listLocalRes.items[0].name, 'sub-configs');
+  assert.equal(listLocalRes.items[0].kind, 'dir');
+  assert(listLocalRes.items.some(x => x.name === 'firmware.bin' && x.size === 25), 'lists uploaded sample file');
+
+  // Mock OpenSSH ssh.exe & scp.exe (simulating Dropbear OpenSSH 9+ -O auto-fallback)
+  await fs.writeFile(path.join(mockSrc, 'mock_openssh.go'), `package main
+import (
+  "fmt"
+  "os"
+  "strings"
+)
+func main() {
+  args := strings.Join(os.Args[1:], " ")
+  if strings.Contains(args, "mkdir -p") {
+    os.Exit(0)
+  }
+  if strings.Contains(args, "head -c 131072") {
+    fmt.Print("18\\nconfig interface\\n")
+    os.Exit(0)
+  }
+  if strings.Contains(args, "ls -la") {
+    fmt.Println("/home2/yangyi")
+    fmt.Println("total 12")
+    fmt.Println("drwxr-xr-x 2 yangyi yangyi 4096 2026-12-28 10:00 openwrt sdk")
+    fmt.Println("-rw-r--r-- 1 yangyi yangyi 1024 Dec 28 10:05 network.conf")
+    fmt.Println("lrwxrwxrwx 1 yangyi yangyi 11 Dec 28 10:06 latest -> network.conf")
+    os.Exit(0)
+  }
+}
+`);
+  await fs.writeFile(path.join(mockSrc, 'mock_scp.go'), `package main
+import (
+  "fmt"
+  "os"
+  "path/filepath"
+  "strings"
+)
+func main() {
+  hasLegacyO := false
+  for _, a := range os.Args[1:] {
+    if a == "-O" { hasLegacyO = true }
+  }
+  joined := strings.Join(os.Args[1:], " ")
+  if !hasLegacyO {
+    fmt.Fprintln(os.Stderr, "scp: subsystem request failed on channel 0")
+    os.Exit(1)
+  }
+  // If download (remote -> localWorkspace), create a downloaded file to verify end-to-end
+  last := os.Args[len(os.Args)-1]
+  if !strings.Contains(last, "@") && strings.Contains(joined, "network.conf") {
+    _ = os.WriteFile(filepath.Join(last, "network.conf"), []byte("downloaded_ok"), 0600)
+  }
+  os.Exit(0)
+}
+`);
+  await fs.unlink(path.join(bin, 'ssh.exe')).catch(() => {});
+  execFileSync(go, ['build', '-o', path.join(bin, 'ssh.exe'), path.join(mockSrc, 'mock_openssh.go')], { stdio: 'inherit' });
+  execFileSync(go, ['build', '-o', path.join(bin, 'scp.exe'), path.join(mockSrc, 'mock_scp.go')], { stdio: 'inherit' });
+
+  // Force app.mjs findSsh / findScp to resolve bin/ssh.exe & bin/scp.exe? Wait: app.mjs checks System32 / Program Files before PATH!
+  // Let's directly verify scp.mjs + remote listing + -O fallback cleanly using bin/ssh.exe & bin/scp.exe:
+  const scpMod = await import(new URL('file:///' + path.resolve('scp.mjs').replaceAll('\\', '/')).href);
+  const remoteList = await scpMod.listRemoteDir(path.join(bin, 'ssh.exe'), { target: 'yangyi@192.168.3.16', port: 22 }, '~');
+  assert.equal(remoteList.path, '/home2/yangyi');
+  assert.equal(remoteList.items.length, 3);
+  assert.equal(remoteList.items[0].name, 'openwrt sdk');
+  assert.equal(remoteList.items[0].kind, 'dir');
+  assert.equal(remoteList.items[1].name, 'latest');
+  assert.equal(remoteList.items[1].linkTarget, 'network.conf');
+  assert.equal(remoteList.items[2].name, 'network.conf');
+
+  const preview = await scpMod.readRemotePreview(path.join(bin, 'ssh.exe'), { target: 'yangyi@192.168.3.16', port: 22 }, '/home2/yangyi/network.conf');
+  assert(preview.content.includes('config interface'));
+
+  const upRes = await scpMod.transferScp({
+    scpExe: path.join(bin, 'scp.exe'),
+    site: { target: 'root@192.168.30.1', port: 22, legacyScp: false },
+    direction: 'upload',
+    remoteDir: '/tmp',
+    items: [{ path: uploadSampleFile, kind: 'file' }]
+  });
+  assert.equal(upRes.ok, true);
+  assert.equal(upRes.usedLegacyScp, true, 'SCP auto-falls back to -O when sftp subsystem is unavailable');
+
+  const dlRes = await scpMod.transferScp({
+    scpExe: path.join(bin, 'scp.exe'),
+    site: { target: 'yangyi@192.168.3.16', port: 22, legacyScp: true },
+    direction: 'download',
+    localDir: localWorkspace,
+    items: [{ path: '/home2/yangyi/network.conf', kind: 'file' }]
+  });
+  assert.equal(dlRes.ok, true);
+  assert.equal(await fs.readFile(path.join(localWorkspace, 'network.conf'), 'utf8'), 'downloaded_ok');
+
   // Part 3: Verify built installer v1.0.3 (custom --dir, PerMonitorV2 manifest, --silent, --uninstall)
   const setupExe = path.resolve('dist', 'BenchRelay-Link-Setup.exe');
   const setupBytes = await fs.readFile(setupExe);

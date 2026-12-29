@@ -288,8 +288,9 @@ try {
   const launcherMain = path.join(launcherPkg, 'main.go');
   fs.copyFileSync(path.join(root, 'launcher.go'), launcherMain);
   fs.copyFileSync(path.join(root, 'conpty_windows.go'), path.join(launcherPkg, 'conpty_windows.go'));
+  fs.copyFileSync(path.join(root, 'tray_windows.go'), path.join(launcherPkg, 'tray_windows.go'));
   writePlaintextAssetsGo(launcherPkg, launcherMain, 'assets', Object.fromEntries(
-    ['app.mjs', 'session.mjs', 'ssh-session.mjs', 'telnet-session.mjs', 'hints.mjs', 'coordinator.mjs', 'mcp.mjs', 'interface.html'].map(f => [f, path.join(root, f)])
+    ['app.mjs', 'session.mjs', 'ssh-session.mjs', 'telnet-session.mjs', 'scp.mjs', 'hints.mjs', 'coordinator.mjs', 'mcp.mjs', 'interface.html'].map(f => [f, path.join(root, f)])
   ));
   fs.writeFileSync(path.join(launcherPkg, 'resource_windows_amd64.syso'), syso);
 

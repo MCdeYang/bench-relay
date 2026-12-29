@@ -1073,6 +1073,449 @@ details summary {
   gap: 8px;
 }
 
+
+/* Sidebar group labels & footer tray button */
+.nav-group-label {
+  padding: 8px 10px 3px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--text-3);
+  text-transform: uppercase;
+}
+
+.topbar-tray-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+/* Circular Status Orbs */
+@keyframes orbSpin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes orbPulse {
+  0% { transform: scale(0.96); opacity: 0.65; }
+  70% { transform: scale(1.16); opacity: 0; }
+  100% { transform: scale(1.16); opacity: 0; }
+}
+
+@keyframes orbBreathe {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(92, 198, 252, 0.14), var(--surface-shadow); }
+  50% { box-shadow: 0 0 0 6px rgba(92, 198, 252, 0.05), var(--surface-shadow); }
+}
+
+.overview-stage {
+  max-width: 980px;
+  margin: 0 auto;
+  display: grid;
+  gap: 14px;
+}
+
+.orb-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(220px, 1fr));
+  gap: 14px;
+}
+
+.orb-card {
+  background-color: var(--tonal-2);
+  background-image: var(--sheen);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 18px 16px 16px;
+  box-shadow: var(--surface-shadow);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+  transition: border-color 0.2s, transform 0.24s var(--ease-spring);
+}
+.orb-card:hover {
+  border-color: var(--border-strong);
+  transform: translateY(-2px);
+}
+
+.orb-card-head {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.orb-card-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.orb-wrap {
+  position: relative;
+  width: 134px;
+  height: 134px;
+  display: grid;
+  place-items: center;
+  margin: 4px 0;
+}
+
+.orb-wrap.compact {
+  width: 78px;
+  height: 78px;
+  margin: 0;
+  flex-shrink: 0;
+}
+
+.orb-pulse-ring {
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  border: 2px solid var(--orb-color, var(--accent));
+  opacity: 0;
+  pointer-events: none;
+}
+
+.orb-spinner-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  padding: 3px;
+  background: conic-gradient(from 0deg, transparent 0deg, var(--orb-color, var(--accent)) 120deg, transparent 250deg);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px));
+  opacity: 0.22;
+  pointer-events: none;
+  transition: opacity 0.25s;
+}
+
+.orb-btn {
+  position: relative;
+  z-index: 1;
+  width: 118px;
+  height: 118px;
+  border-radius: 50%;
+  padding: 10px;
+  border: 2px solid var(--border-strong);
+  background: radial-gradient(circle at 32% 28%, var(--tonal-3), var(--tonal-1) 76%);
+  box-shadow: var(--surface-shadow);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  cursor: pointer;
+  color: var(--text);
+  transition: transform 0.26s var(--ease-spring), border-color 0.22s, box-shadow 0.25s, background 0.25s;
+}
+.orb-wrap.compact .orb-btn {
+  width: 68px;
+  height: 68px;
+  padding: 6px;
+  gap: 2px;
+}
+.orb-btn:hover:enabled {
+  transform: scale(1.045);
+  border-color: var(--orb-color, var(--accent));
+}
+.orb-btn:active:enabled { transform: scale(0.96); }
+
+.orb-btn svg {
+  width: 24px;
+  height: 24px;
+  color: var(--orb-color, var(--accent));
+  transition: transform 0.25s var(--ease-spring);
+}
+.orb-wrap.compact .orb-btn svg {
+  width: 18px;
+  height: 18px;
+}
+.orb-btn:hover svg { transform: scale(1.1); }
+
+.orb-state-text {
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.orb-wrap.compact .orb-state-text {
+  font-size: 10px;
+}
+
+.orb-wrap[data-proto="ssh"] { --orb-color: #3b82f6; }
+.orb-wrap[data-proto="serial"] { --orb-color: #10b981; }
+.orb-wrap[data-proto="telnet"] { --orb-color: #8b5cf6; }
+
+.orb-wrap[data-state="idle"] .orb-btn {
+  animation: orbBreathe 3.4s ease-in-out infinite;
+}
+
+.orb-wrap[data-state="busy"] .orb-spinner-ring {
+  opacity: 1;
+  animation: orbSpin 1.1s linear infinite;
+}
+.orb-wrap[data-state="busy"] .orb-btn {
+  border-color: var(--orb-color, var(--accent));
+}
+
+.orb-wrap[data-state="connected"] {
+  --orb-color: var(--ok);
+}
+.orb-wrap[data-state="connected"] .orb-btn {
+  border-color: var(--ok);
+  background: radial-gradient(circle at 35% 25%, var(--ok-bg), var(--tonal-1) 78%);
+  box-shadow: 0 0 0 4px var(--ok-bg), var(--surface-shadow);
+}
+.orb-wrap[data-state="connected"] .orb-spinner-ring {
+  opacity: 0.72;
+  animation: orbSpin 9s linear infinite;
+}
+.orb-wrap[data-state="connected"] .orb-pulse-ring {
+  animation: orbPulse 2.4s cubic-bezier(0.2, 0.8, 0.4, 1) infinite;
+}
+
+.orb-wrap[data-state="readwrite"] {
+  --orb-color: var(--warn);
+}
+.orb-wrap[data-state="readwrite"] .orb-btn {
+  border-color: var(--warn);
+  background: radial-gradient(circle at 35% 25%, var(--warn-bg), var(--tonal-1) 78%);
+  box-shadow: 0 0 0 4px var(--warn-bg), var(--surface-shadow);
+}
+.orb-wrap[data-state="readwrite"] .orb-spinner-ring {
+  opacity: 0.82;
+  animation: orbSpin 5.5s linear infinite;
+}
+.orb-wrap[data-state="readwrite"] .orb-pulse-ring {
+  animation: orbPulse 1.9s cubic-bezier(0.2, 0.8, 0.4, 1) infinite;
+}
+
+.orb-sub {
+  font-size: 11.5px;
+  color: var(--text-3);
+  min-height: 17px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.orb-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: center;
+  width: 100%;
+}
+
+.hero-orb-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  background: var(--tonal-1);
+  border: 1px solid var(--border);
+  margin-bottom: 12px;
+}
+
+.hero-orb-meta {
+  flex: 1;
+  min-width: 0;
+}
+.hero-orb-meta strong {
+  display: block;
+  font-size: 13px;
+  color: var(--text);
+}
+.hero-orb-meta small {
+  display: block;
+  font-size: 11.5px;
+  color: var(--text-3);
+  margin-top: 2px;
+}
+
+/* WinSCP Dual-Pane SCP Workspace */
+.scp-wide-col {
+  max-width: 720px;
+  transition: max-width 0.25s var(--ease-out);
+}
+.scp-wide-col.scp-expanded {
+  max-width: 1180px;
+  margin: 0 auto;
+  display: grid;
+  gap: 12px;
+}
+
+.scp-site-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.scp-panes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 92px minmax(0, 1fr);
+  gap: 10px;
+  align-items: stretch;
+}
+
+.scp-pane {
+  background: var(--tonal-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  display: flex;
+  flex-direction: column;
+  min-height: 360px;
+  max-height: 460px;
+  overflow: hidden;
+}
+
+.scp-pane-head {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  background: var(--tonal-2);
+  display: grid;
+  gap: 6px;
+}
+
+.scp-pane-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.scp-pane-title-row strong {
+  font-size: 12.5px;
+}
+
+.scp-path-row {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+}
+
+.scp-path-row input, .scp-path-row select {
+  padding: 5px 8px;
+  font-size: 11.5px;
+}
+
+.scp-quick-chips {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.scp-file-list {
+  flex: 1;
+  overflow-y: auto;
+  font-size: 12px;
+}
+
+.scp-file-row {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) 68px 92px;
+  gap: 6px;
+  align-items: center;
+  padding: 5px 9px;
+  border-bottom: 1px solid var(--border);
+  cursor: pointer;
+  user-select: none;
+}
+.scp-file-row:hover {
+  background: var(--tonal-3);
+}
+.scp-file-row.selected {
+  background: var(--accent-soft);
+}
+.scp-file-row.header-row {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--tonal-2);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-3);
+  cursor: default;
+}
+
+.scp-file-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.scp-file-name span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.scp-file-size, .scp-file-date {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--text-3);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.scp-mid-actions {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+}
+
+.scp-mid-actions button {
+  width: 100%;
+  padding: 8px 6px;
+  font-size: 11.5px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+
+.scp-pane-foot {
+  padding: 6px 10px;
+  border-top: 1px solid var(--border);
+  background: var(--tonal-2);
+  font-size: 11px;
+  color: var(--text-3);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.scp-log {
+  max-height: 120px;
+  overflow-y: auto;
+  display: grid;
+  gap: 5px;
+}
+
+.scp-log-entry {
+  font-family: var(--mono);
+  font-size: 11px;
+  padding: 5px 9px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--tonal-1);
+}
+.scp-log-entry.ok { border-color: var(--ok-border); color: var(--ok); }
+.scp-log-entry.err { border-color: var(--err-border); color: var(--err); }
+
+@media (max-width: 900px) {
+  .orb-grid { grid-template-columns: 1fr; }
+  .scp-panes { grid-template-columns: 1fr; }
+  .scp-mid-actions { flex-direction: row; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
@@ -1124,32 +1567,38 @@ details summary {
       </svg>
       <div>
         <div class="brand-title">BENCHRELAY LINK</div>
-        <div class="brand-sub">串口桥接控制台</div>
+        <div class="brand-sub">三协议独立调度台</div>
       </div>
     </div>
 
     <nav class="nav" aria-label="主导航">
       <div id="nav-indicator" class="nav-indicator" aria-hidden="true"></div>
-      <button type="button" class="nav-btn active" data-nav="workspace">
+      <button type="button" class="nav-btn active" data-nav="overview">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/></svg>
+        <span>主页面</span>
+      </button>
+      <div class="nav-group-label">独立协议模块</div>
+      <button type="button" class="nav-btn" data-nav="ssh">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h6M7 13h4M16 11v6m-2-2 2 2 2-2"/></svg>
+        <span>SSH &amp; SCP</span>
+      </button>
+      <button type="button" class="nav-btn" data-nav="workspace">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="m7 9 3 3-3 3m5 0h5"/></svg>
-        <span>串口连接</span>
+        <span>Serial 串口</span>
       </button>
       <button type="button" class="nav-btn" data-nav="telnet">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h4M9 9v6m5-6v6m0-3h3"/></svg>
-        <span>Telnet 连接</span>
+        <span>Telnet</span>
       </button>
-      <button type="button" class="nav-btn" data-nav="ssh">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 9h8M8 13h5M8 17h3"/></svg>
-        <span>SSH · Tmux</span>
-      </button>
+      <div class="nav-group-label">管理与工具</div>
       <button type="button" class="nav-btn" data-nav="sessions">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 12h4l2-5 4 10 2-5h4"/><circle cx="4" cy="12" r="1.5"/><circle cx="20" cy="12" r="1.5"/></svg>
-        <span>桥梁与权限</span>
+        <span>活跃会话</span>
         <span id="nav-sessions-count" class="nav-count">0</span>
       </button>
       <button type="button" class="nav-btn" data-nav="history">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
-        <span>最近记录</span>
+        <span>预设与记录</span>
         <span id="nav-history-count" class="nav-count">0</span>
       </button>
       <button type="button" class="nav-btn" data-nav="ai">
@@ -1158,7 +1607,7 @@ details summary {
       </button>
       <button type="button" class="nav-btn" data-nav="settings">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1Z"/></svg>
-        <span>环境与接入</span>
+        <span>环境与设置</span>
         <span id="nav-settings-dot" class="nav-dot" hidden></span>
       </button>
     </nav>
@@ -1175,15 +1624,19 @@ details summary {
   <div class="main-area">
     <header class="topbar">
       <div class="topbar-title">
-        <h1 id="view-heading">连接你的串口设备</h1>
-        <p id="view-desc">选择物理串口并在 MobaXterm 中打开独占共享桥梁，助手默认只读。</p>
+        <h1 id="view-heading">连接总览主页面</h1>
+        <p id="view-desc">SSH &amp; SCP、Serial 串口、Telnet 三大模块严格独立，点击圆形状态按钮即可查看或连接。</p>
       </div>
       <div class="topbar-pills">
         <button type="button" id="env-pill" class="pill clickable">检测环境中</button>
         <span id="connection-state" class="pill" role="status">未连接</span>
         <button type="button" id="refresh-ports" class="sm" title="重新扫描串口与组件">
           <svg id="refresh-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
-          刷新设备
+          刷新
+        </button>
+        <button type="button" id="hide-to-tray-btn" class="sm topbar-tray-btn" title="隐藏到系统托盘并在后台轻量运行">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 14v5a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-5"/><path d="M12 3v12m-4-4 4 4 4-4"/></svg>
+          隐藏到托盘
         </button>
       </div>
     </header>
@@ -1197,16 +1650,114 @@ details summary {
         </div>
       </div>
 
+      <!-- View: 0. Overview Main Page (Animated Circular Status Orbs) -->
+      <section id="view-overview" class="view">
+        <div class="overview-stage">
+          <div class="orb-grid">
+            <!-- Orb 1: SSH & SCP -->
+            <div class="orb-card">
+              <div class="orb-card-head">
+                <span class="orb-card-title">SSH &amp; SCP</span>
+                <span id="ov-ssh-badge" class="tag">待机</span>
+              </div>
+              <div id="orb-ssh" class="orb-wrap" data-proto="ssh" data-state="idle">
+                <div class="orb-pulse-ring" aria-hidden="true"></div>
+                <div class="orb-spinner-ring" aria-hidden="true"></div>
+                <button type="button" id="orb-ssh-btn" class="orb-btn" title="连接当前 SSH 站点或进入 SSH &amp; SCP 工作台">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h6M7 13h4M16 11v6m-2-2 2 2 2-2"/></svg>
+                  <span id="orb-ssh-state" class="orb-state-text">未连接</span>
+                </button>
+              </div>
+              <div id="orb-ssh-sub" class="orb-sub">未配置目标站点</div>
+              <div class="orb-actions">
+                <button type="button" id="ov-goto-ssh" class="sm primary">SSH 终端</button>
+                <button type="button" id="ov-goto-scp" class="sm">SCP 传文件</button>
+              </div>
+            </div>
+
+            <!-- Orb 2: Serial -->
+            <div class="orb-card">
+              <div class="orb-card-head">
+                <span class="orb-card-title">Serial 串口</span>
+                <span id="ov-serial-badge" class="tag">0 端口</span>
+              </div>
+              <div id="orb-serial" class="orb-wrap" data-proto="serial" data-state="idle">
+                <div class="orb-pulse-ring" aria-hidden="true"></div>
+                <div class="orb-spinner-ring" aria-hidden="true"></div>
+                <button type="button" id="orb-serial-btn" class="orb-btn" title="一键打开当前串口或管理串口桥接">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="m7 9 3 3-3 3m5 0h5"/></svg>
+                  <span id="orb-serial-state" class="orb-state-text">未连接</span>
+                </button>
+              </div>
+              <div id="orb-serial-sub" class="orb-sub">等待连接物理串口</div>
+              <div class="orb-actions">
+                <button type="button" id="ov-connect-serial" class="sm primary">打开串口</button>
+                <button type="button" id="ov-goto-serial" class="sm">串口设置</button>
+              </div>
+            </div>
+
+            <!-- Orb 3: Telnet -->
+            <div class="orb-card">
+              <div class="orb-card-head">
+                <span class="orb-card-title">Telnet</span>
+                <span id="ov-telnet-badge" class="tag">待机</span>
+              </div>
+              <div id="orb-telnet" class="orb-wrap" data-proto="telnet" data-state="idle">
+                <div class="orb-pulse-ring" aria-hidden="true"></div>
+                <div class="orb-spinner-ring" aria-hidden="true"></div>
+                <button type="button" id="orb-telnet-btn" class="orb-btn" title="连接 Telnet 目标或进入 Telnet 工作台">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h4M9 9v6m5-6v6m0-3h3"/></svg>
+                  <span id="orb-telnet-state" class="orb-state-text">未连接</span>
+                </button>
+              </div>
+              <div id="orb-telnet-sub" class="orb-sub">未设置 Telnet 主机</div>
+              <div class="orb-actions">
+                <button type="button" id="ov-connect-telnet" class="sm primary">打开 Telnet</button>
+                <button type="button" id="ov-goto-telnet" class="sm">Telnet 配置</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2 class="card-title">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 12h4l2-5 4 10 2-5h4"/></svg>
+                当前后台与快速状态
+              </h2>
+              <button type="button" id="ov-goto-sessions" class="ghost sm">查看全部会话 →</button>
+            </div>
+            <p class="card-sub" style="margin-bottom:0">
+              窗口隐藏到系统托盘后，所有已在 MobaXterm 打开的 <strong>Serial</strong>、<strong>Telnet</strong>、<strong>SSH</strong> 桥接及 MCP 服务都会在后台轻量持续运行，互相不受影响；在左侧栏或上方圆形按钮可严格分开操作三大功能。
+            </p>
+          </div>
+        </div>
+      </section>
+
       <!-- View: 1. Serial Connection (Single Column) -->
-      <section id="view-workspace" class="view">
+      <section id="view-workspace" class="view" hidden>
         <div class="single-col">
           <div class="card">
             <div class="card-head">
               <h2 class="card-title">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m7 9 3 3-3 3m5 0h5"/></svg>
-                新建串口连接
+                Serial 串口连接
               </h2>
               <span id="port-count-tag" class="tag">0 个在线端口</span>
+            </div>
+
+            <div class="hero-orb-row">
+              <div id="orb-serial-mini" class="orb-wrap compact" data-proto="serial" data-state="idle">
+                <div class="orb-pulse-ring" aria-hidden="true"></div>
+                <div class="orb-spinner-ring" aria-hidden="true"></div>
+                <button type="button" id="serial-orb-btn" class="orb-btn" title="点击打开当前选中串口">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="m7 9 3 3-3 3m5 0h5"/></svg>
+                  <span id="serial-orb-text" class="orb-state-text">未连接</span>
+                </button>
+              </div>
+              <div class="hero-orb-meta">
+                <strong id="serial-orb-title">串口桥就绪（默认只读保护）</strong>
+                <small id="serial-orb-sub">仅管理本地物理 COM 串口；按 Ctrl+G 可临时授权或收回助手写入权限。</small>
+              </div>
             </div>
 
             <div class="fields-2 field">
@@ -1302,9 +1853,22 @@ details summary {
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h4M9 9v6m5-6v6m0-3h3"/></svg>
                 新建 Telnet 连接
               </h2>
-              <span class="tag ok">遵循串口安全规则</span>
+              <span class="tag ok">独立 Telnet 会话</span>
             </div>
-            <p class="card-sub">规则与串口一致：默认以只读保护启动（<kbd>Ctrl + G</kbd> 切换助手读写权限），支持 <kbd>Ctrl + F</kbd> 嵌入式命令提示。</p>
+            <div class="hero-orb-row">
+              <div id="orb-telnet-mini" class="orb-wrap compact" data-proto="telnet" data-state="idle">
+                <div class="orb-pulse-ring" aria-hidden="true"></div>
+                <div class="orb-spinner-ring" aria-hidden="true"></div>
+                <button type="button" id="telnet-orb-btn" class="orb-btn" title="点击打开 Telnet 会话">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h4M9 9v6m5-6v6m0-3h3"/></svg>
+                  <span id="telnet-orb-text" class="orb-state-text">未连接</span>
+                </button>
+              </div>
+              <div class="hero-orb-meta">
+                <strong id="telnet-orb-title">Telnet 网络终端（默认只读保护）</strong>
+                <small>仅管理 IP:Port Telnet 连接，默认只读保护（<kbd>Ctrl + G</kbd> 切换读写），支持 <kbd>Ctrl + F</kbd> 命令提示。</small>
+              </div>
+            </div>
 
             <div class="fields-2 field" style="grid-template-columns:2fr 1fr">
               <div>
@@ -1369,94 +1933,258 @@ details summary {
         </div>
       </section>
 
-      <!-- View: 2. SSH / Ytmux (Single Column) -->
+      <!-- View: 2. SSH & SCP (Strictly Separated Module) -->
       <section id="view-ssh" class="view" hidden>
-        <div class="single-col">
+        <div class="scp-wide-col">
+          <!-- Shared SSH & SCP Site Selector + Editable Site Drawer -->
           <div class="card">
             <div class="card-head">
               <h2 class="card-title">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3m5 0h5"/></svg>
-                新建 SSH / Ytmux 连接
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h6M7 13h4M16 11v6m-2-2 2 2 2-2"/></svg>
+                SSH &amp; SCP 目标站点管理
               </h2>
+              <div class="seg-tabs" role="tablist">
+                <button type="button" id="ssh-subtab-btn-term" class="seg-tab active">SSH · Ytmux 终端</button>
+                <button type="button" id="ssh-subtab-btn-scp" class="seg-tab">SCP 文件传输（WinSCP 双栏）</button>
+              </div>
+            </div>
+
+            <div class="scp-site-toolbar">
+              <select id="scp-site-select" style="flex:1;min-width:220px" title="选择已保存的 SSH / SCP 目标站点"></select>
+              <input id="scp-session-password" type="password" placeholder="可选：临时认证密码（仅当前会话内存有效）" style="width:240px">
+              <button type="button" id="site-new-btn" class="sm">+ 新建站点</button>
+              <button type="button" id="site-edit-btn" class="sm">编辑站点</button>
+              <button type="button" id="site-delete-btn" class="sm danger">删除</button>
               <span id="ssh-state-tag" class="tag">检测中</span>
             </div>
 
-            <div class="fields-2 field" style="grid-template-columns:2fr 1fr">
-              <div>
-                <label for="ssh-target">SSH 目标 <span class="label-hint">user@host</span></label>
-                <input id="ssh-target" class="mono" placeholder="yangyi@192.168.3.16">
+            <div id="site-editor-card" class="subpanel" hidden>
+              <div class="card-head" style="margin-bottom:8px">
+                <strong id="site-editor-title" style="font-size:13px">新建 / 编辑目标站点</strong>
               </div>
-              <div>
-                <label for="ssh-port">端口</label>
-                <input id="ssh-port" type="number" min="1" max="65535" value="22" class="mono">
+              <div class="fields-2 field">
+                <div><label for="site-alias">站点备注名称</label><input id="site-alias" maxlength="40" placeholder="例如 3.16 OpenWrt 构建机"></div>
+                <div><label for="site-target">目标主机 <span class="label-hint">user@host</span></label><input id="site-target" class="mono" placeholder="yangyi@192.168.3.16"></div>
               </div>
-            </div>
-
-            <div class="fields-2 field">
-              <div>
-                <label for="ssh-alias">主机备注别名 <span class="label-hint">可选</span></label>
-                <input id="ssh-alias" maxlength="40" placeholder="例如 3.16 OpenWrt 构建机">
-              </div>
-              <div>
-                <label for="ssh-cwd">工作目录 <span class="label-hint">可选</span></label>
-                <input id="ssh-cwd" class="mono" placeholder="例如 /home2/yangyi 或留空">
-              </div>
-            </div>
-
-            <label class="switch-row" for="ssh-ytmux">
-              <span class="switch-copy">
-                <strong>自动进入 Ytmux 会话</strong>
-                <small>优先附着远端 Ytmux；独立使用 Linux/Tmux 历史与提示词，不与串口混淆</small>
-              </span>
-              <span class="switch">
-                <input id="ssh-ytmux" type="checkbox" role="switch" checked>
-                <span class="switch-track"></span>
-              </span>
-            </label>
-
-            <div class="field">
-              <label for="ssh-launchmode">打开方式</label>
-              <select id="ssh-launchmode">
-                <option value="direct">直接打开新标签（推荐）</option>
-                <option value="bookmark">使用 Moba 已保存的自定义脚本会话（复用到已有标签）</option>
-              </select>
-            </div>
-
-            <div id="ssh-bookmark-options" class="subpanel" hidden>
-              <div class="field">
-                <label for="ssh-bookmark">一级保存会话名称 <span class="label-hint">须为 Custom shell script 书签</span></label>
-                <input id="ssh-bookmark" placeholder="例如 Ssh-Bridge">
-                <p class="card-sub" style="margin:6px 0 0">请在 MobaXterm 新建一个类型为 <strong>Custom shell script</strong> 的专用书签（如 <code>Ssh-Bridge</code>）并填入下方命令；<strong>切勿填写原生 SSH 书签</strong>（如 <code>192.168.3.16</code>），否则 Moba 不会执行本地桥接脚本。</p>
-                <div id="ssh-bookmark-warn" class="inline-result err" hidden style="margin-top:6px">检测到名称疑似 IP 或 SSH 主机名：如果它是 Moba 原生 SSH 书签，启动将无反应。请改为填专用 Custom shell script 书签名称；若已卡住请先点击下方「清除未启动的请求」。</div>
+              <div class="fields-2 field">
+                <div><label for="site-port">SSH / SCP 端口</label><input id="site-port" type="number" min="1" max="65535" value="22" class="mono"></div>
+                <div><label for="site-cwd">默认远端目录 <span class="label-hint">SSH 与 SCP 起始路径</span></label><input id="site-cwd" class="mono" placeholder="/home2/yangyi 或 ~"></div>
               </div>
               <div class="field">
-                <label for="ssh-bookmark-command">MobaXterm 自定义脚本会话命令（与串口共用）</label>
+                <label for="site-identity">SSH 私钥文件路径 <span class="label-hint">可选，留空自动使用系统密钥/Agent</span></label>
                 <div class="input-group">
-                  <input id="ssh-bookmark-command" class="mono" readonly>
-                  <button type="button" id="copy-ssh-bookmark-cmd" class="sm">复制</button>
+                  <input id="site-identity" class="mono" placeholder="例如 C:\Users\...\.ssh\id_ed25519">
+                  <button type="button" id="site-browse-key" class="sm">浏览私钥…</button>
                 </div>
               </div>
-              <div class="history-actions">
-                <button id="ssh-cancel-pending" type="button" class="sm">清除未启动的请求</button>
+              <div class="fields-2 field">
+                <div>
+                  <label for="site-mode">SSH 打开方式</label>
+                  <select id="site-mode">
+                    <option value="direct">直接打开新标签（推荐）</option>
+                    <option value="bookmark">使用 Moba 已保存的自定义脚本会话</option>
+                  </select>
+                </div>
+                <div id="site-bookmark-wrap" hidden>
+                  <label for="site-bookmark">Moba 一级书签名称</label>
+                  <input id="site-bookmark" maxlength="120" placeholder="例如 Ssh-Bridge">
+                </div>
               </div>
-            </div>
-
-            <div class="history-actions" style="margin-top:12px">
-              <button id="open-ssh" type="button" class="primary" style="flex:1">在 Moba 打开 SSH</button>
-              <button id="copy-ssh-inline" type="button" class="sm" title="复制命令后可直接粘贴到 Moba 任意已有本地终端执行">复制终端启动命令</button>
+              <div class="fields-2 field">
+                <label class="switch-row" for="site-ytmux" style="margin:0">
+                  <span class="switch-copy"><strong>默认进入 Ytmux</strong><small>附着远端工作会话</small></span>
+                  <span class="switch"><input id="site-ytmux" type="checkbox" role="switch" checked><span class="switch-track"></span></span>
+                </label>
+                <label class="switch-row" for="site-legacy-scp" style="margin:0">
+                  <span class="switch-copy"><strong>兼容传统 SCP (-O)</strong><small>适配无 sftp 的 OpenWrt</small></span>
+                  <span class="switch"><input id="site-legacy-scp" type="checkbox" role="switch"><span class="switch-track"></span></span>
+                </label>
+              </div>
+              <div class="history-actions" style="margin-top:8px">
+                <button type="button" id="site-save-btn" class="primary sm">保存站点配置</button>
+                <button type="button" id="site-cancel-btn" class="sm">收起</button>
+              </div>
             </div>
           </div>
 
-          <div class="card">
-            <div class="card-head">
-              <h2 class="card-title">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
-                SSH 快速重连
-              </h2>
-              <button type="button" id="goto-ssh-history-quick" class="ghost sm">全部记录 →</button>
+          <!-- Subtab A: SSH Terminal (Ytmux) -->
+          <div id="ssh-subtab-terminal" class="single-col" style="margin:0;max-width:none">
+            <div class="card">
+              <div class="hero-orb-row">
+                <div id="orb-ssh-mini" class="orb-wrap compact" data-proto="ssh" data-state="idle">
+                  <div class="orb-pulse-ring" aria-hidden="true"></div>
+                  <div class="orb-spinner-ring" aria-hidden="true"></div>
+                  <button type="button" id="ssh-orb-btn" class="orb-btn" title="在 MobaXterm 打开当前 SSH 会话">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3m5 0h5"/></svg>
+                    <span id="ssh-orb-text" class="orb-state-text">待机</span>
+                  </button>
+                </div>
+                <div class="hero-orb-meta">
+                  <strong id="ssh-orb-title">SSH / Ytmux 远程主机终端</strong>
+                  <small>仅管理 SSH 主机连接与 Ytmux，不与串口、Telnet 混淆；支持独立的 Linux/Tmux 命令历史提示。</small>
+                </div>
+              </div>
+
+              <div class="fields-2 field" style="grid-template-columns:2fr 1fr">
+                <div>
+                  <label for="ssh-target">SSH 目标 <span class="label-hint">user@host</span></label>
+                  <input id="ssh-target" class="mono" placeholder="yangyi@192.168.3.16">
+                </div>
+                <div>
+                  <label for="ssh-port">端口</label>
+                  <input id="ssh-port" type="number" min="1" max="65535" value="22" class="mono">
+                </div>
+              </div>
+
+              <div class="fields-2 field">
+                <div>
+                  <label for="ssh-alias">主机备注别名 <span class="label-hint">可选</span></label>
+                  <input id="ssh-alias" maxlength="40" placeholder="例如 3.16 OpenWrt 构建机">
+                </div>
+                <div>
+                  <label for="ssh-cwd">工作目录 <span class="label-hint">可选</span></label>
+                  <input id="ssh-cwd" class="mono" placeholder="例如 /home2/yangyi 或留空">
+                </div>
+              </div>
+
+              <label class="switch-row" for="ssh-ytmux">
+                <span class="switch-copy">
+                  <strong>自动进入 Ytmux 会话</strong>
+                  <small>优先附着远端 Ytmux；独立使用 Linux/Tmux 历史与提示词，不与串口混淆</small>
+                </span>
+                <span class="switch">
+                  <input id="ssh-ytmux" type="checkbox" role="switch" checked>
+                  <span class="switch-track"></span>
+                </span>
+              </label>
+
+              <div class="field">
+                <label for="ssh-launchmode">打开方式</label>
+                <select id="ssh-launchmode">
+                  <option value="direct">直接打开新标签（推荐）</option>
+                  <option value="bookmark">使用 Moba 已保存的自定义脚本会话（复用到已有标签）</option>
+                </select>
+              </div>
+
+              <div id="ssh-bookmark-options" class="subpanel" hidden>
+                <div class="field">
+                  <label for="ssh-bookmark">一级保存会话名称 <span class="label-hint">须为 Custom shell script 书签</span></label>
+                  <input id="ssh-bookmark" placeholder="例如 Ssh-Bridge">
+                  <p class="card-sub" style="margin:6px 0 0">请在 MobaXterm 新建一个类型为 <strong>Custom shell script</strong> 的专用书签（如 <code>Ssh-Bridge</code>）并填入下方命令；<strong>切勿填写原生 SSH 书签</strong>（如 <code>192.168.3.16</code>），否则 Moba 不会执行本地桥接脚本。</p>
+                  <div id="ssh-bookmark-warn" class="inline-result err" hidden style="margin-top:6px">检测到名称疑似 IP 或 SSH 主机名：如果它是 Moba 原生 SSH 书签，启动将无反应。请改为填专用 Custom shell script 书签名称；若已卡住请先点击下方「清除未启动的请求」。</div>
+                </div>
+                <div class="field">
+                  <label for="ssh-bookmark-command">MobaXterm 自定义脚本会话命令（SSH 脚本发射器）</label>
+                  <div class="input-group">
+                    <input id="ssh-bookmark-command" class="mono" readonly>
+                    <button type="button" id="copy-ssh-bookmark-cmd" class="sm">复制</button>
+                  </div>
+                </div>
+                <div class="history-actions">
+                  <button id="ssh-cancel-pending" type="button" class="sm">清除未启动的请求</button>
+                </div>
+              </div>
+
+              <div class="history-actions" style="margin-top:12px">
+                <button id="open-ssh" type="button" class="primary" style="flex:1">在 Moba 打开 SSH</button>
+                <button id="copy-ssh-inline" type="button" class="sm" title="复制命令后可直接粘贴到 Moba 任意已有本地终端执行">复制终端启动命令</button>
+              </div>
             </div>
-            <div id="quick-ssh-history-list" class="shortcut-list">
-              <div class="empty-state" style="padding:13px">暂无 SSH 历史记录，打开连接后可在此一键重连。</div>
+
+            <div class="card">
+              <div class="card-head">
+                <h2 class="card-title">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+                  SSH 快速重连
+                </h2>
+                <button type="button" id="goto-ssh-history-quick" class="ghost sm">全部站点 →</button>
+              </div>
+              <div id="quick-ssh-history-list" class="shortcut-list">
+                <div class="empty-state" style="padding:13px">暂无 SSH 站点记录，打开连接或新建站点后可在此一键重连。</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Subtab B: WinSCP Dual-Pane SCP File Manager -->
+          <div id="ssh-subtab-scp" hidden>
+            <div class="card">
+              <div class="scp-panes">
+                <!-- Left Pane: Local Windows Drives & Files -->
+                <div class="scp-pane">
+                  <div class="scp-pane-head">
+                    <div class="scp-pane-title-row">
+                      <strong>本地电脑文件（任意盘符）</strong>
+                      <div class="scp-quick-chips" id="scp-quick-drives"></div>
+                    </div>
+                    <div class="scp-path-row">
+                      <select id="scp-drive-select" style="width:110px" title="切换 Windows 盘符"></select>
+                      <input id="scp-local-path" class="mono" style="flex:1" placeholder="C:\">
+                      <button type="button" id="scp-local-go" class="sm">转到</button>
+                      <button type="button" id="scp-local-up" class="sm" title="返回上级目录">..</button>
+                      <button type="button" id="scp-local-refresh" class="sm">刷新</button>
+                      <button type="button" id="scp-local-mkdir" class="sm" title="新建本地文件夹">+目录</button>
+                    </div>
+                  </div>
+                  <div id="scp-local-list" class="scp-file-list">
+                    <div class="empty-state" style="margin:14px">正在读取本地盘符与目录…</div>
+                  </div>
+                  <div class="scp-pane-foot">
+                    <span id="scp-local-summary">0 项 · 已选 0 项</span>
+                    <button type="button" id="scp-local-clear-sel" class="ghost sm">清空选择</button>
+                  </div>
+                </div>
+
+                <!-- Middle WinSCP Action Column -->
+                <div class="scp-mid-actions">
+                  <button type="button" id="scp-upload-btn" class="primary" title="通过 SCP 上传选中的本地文件或文件夹到远端当前目录">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
+                    <span>SCP 上传</span>
+                  </button>
+                  <button type="button" id="scp-download-btn" title="通过 SCP 下载选中的远端文件或文件夹到本地当前目录">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 12H5m6-6-6 6 6 6"/></svg>
+                    <span>SCP 下载</span>
+                  </button>
+                  <button type="button" id="scp-preview-btn" title="查看当前选中的远端文本文件内容">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+                    <span>查看远端</span>
+                  </button>
+                  <span id="scp-status-tag" class="tag" style="justify-content:center">待连接</span>
+                </div>
+
+                <!-- Right Pane: Remote Site Files -->
+                <div class="scp-pane">
+                  <div class="scp-pane-head">
+                    <div class="scp-pane-title-row">
+                      <strong id="scp-remote-title">目标站点文件（远端）</strong>
+                      <span id="scp-remote-proto-tag" class="tag">SSH / SCP</span>
+                    </div>
+                    <div class="scp-path-row">
+                      <input id="scp-remote-path" class="mono" style="flex:1" value="~" placeholder="~ 或 /home2/yangyi">
+                      <button type="button" id="scp-remote-connect" class="sm primary">连接查看</button>
+                      <button type="button" id="scp-remote-home" class="sm" title="回到远端主目录 ~">~</button>
+                      <button type="button" id="scp-remote-up" class="sm" title="返回上级目录">..</button>
+                      <button type="button" id="scp-remote-mkdir" class="sm" title="新建远端目录">+目录</button>
+                    </div>
+                  </div>
+                  <div id="scp-remote-list" class="scp-file-list">
+                    <div class="empty-state" style="margin:14px">选择或编辑上方目标站点后，点击「连接查看」列出远端文件；双击文件夹可进入，选中本地文件后点击「SCP 上传」直接拷贝。</div>
+                  </div>
+                  <div class="scp-pane-foot">
+                    <span id="scp-remote-summary">未连接 · 已选 0 项</span>
+                    <button type="button" id="scp-remote-clear-sel" class="ghost sm">清空选择</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="subpanel" style="margin-top:10px">
+                <div class="card-head" style="margin-bottom:6px">
+                  <strong style="font-size:12px">SCP 传输队列与日志</strong>
+                  <button type="button" id="scp-clear-log" class="ghost sm">清空日志</button>
+                </div>
+                <div id="scp-transfer-log" class="scp-log">
+                  <div class="scp-log-entry">提示：支持从任意 Windows 盘符（含 C/D/E/Z 等）直接 SCP 拷贝文件或文件夹到远端目录；对 OpenWrt Dropbear 将自动兼容 -O 协议。</div>
+                </div>
+              </div>
             </div>
           </div>
         </div>
@@ -1746,6 +2474,10 @@ details summary {
                 <strong>MobaXterm.exe</strong>
                 <span id="dep-moba-state">检测中...</span>
               </div>
+              <div class="dep-tile">
+                <strong>OpenSSH (ssh / scp)</strong>
+                <span id="dep-ssh-state">检测中...</span>
+              </div>
             </div>
 
             <div class="field">
@@ -1794,8 +2526,46 @@ details summary {
               <button type="button" id="copy-mcp-config" class="sm">复制配置</button>
             </div>
           </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2 class="card-title">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M19 14v5a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-5"/><path d="M12 3v12m-4-4 4 4 4-4"/></svg>
+                系统托盘与轻量化后台运行
+              </h2>
+              <span class="tag ok">互不干扰</span>
+            </div>
+            <label class="switch-row" for="close-to-tray-toggle">
+              <span class="switch-copy">
+                <strong>关闭窗口时隐藏到系统托盘</strong>
+                <small>开启后点击右上角 × 会轻量隐藏到托盘后台运行；双击桌面图标或点击托盘图标可随时恢复窗口</small>
+              </span>
+              <span class="switch">
+                <input id="close-to-tray-toggle" type="checkbox" role="switch" checked>
+                <span class="switch-track"></span>
+              </span>
+            </label>
+            <div class="history-actions">
+              <button type="button" id="settings-hide-tray" class="sm">立即隐藏到托盘</button>
+              <button type="button" id="settings-quit-app" class="sm danger">完全退出程序</button>
+            </div>
+          </div>
         </div>
       </section>
+    </div>
+  </div>
+</div>
+
+<!-- Remote File Preview Modal -->
+<div id="remote-preview-modal" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="remote-preview-title">
+  <div class="modal-card" style="max-width:740px">
+    <div class="card-head" style="margin-bottom:8px">
+      <h3 id="remote-preview-title" style="margin:0;font-size:13.5px" class="mono">远端文件查看</h3>
+      <span id="remote-preview-meta" class="tag">-</span>
+    </div>
+    <pre id="remote-preview-body" class="mono" style="margin:0 0 12px;padding:10px;border-radius:6px;background:var(--tonal-1);border:1px solid var(--border);max-height:56vh;overflow:auto;font-size:11.5px;white-space:pre-wrap;word-break:break-word"></pre>
+    <div class="modal-actions">
+      <button type="button" id="remote-preview-close" class="primary sm">关闭</button>
     </div>
   </div>
 </div>
@@ -1838,16 +2608,17 @@ let defaultMode = 'readonly';
 let connectionAttempts = Object.create(null);
 let statusTimer = null;
 let confirmResolver = null;
-let currentView = 'workspace';
+let currentView = 'overview';
 
 const VIEW_META = {
-  workspace: ['串口连接', '单列简洁操作物理串口并在 MobaXterm 中打开独占共享桥梁。'],
+  overview: ['连接总览主页面', 'SSH & SCP、Serial 串口、Telnet 三大模块严格独立，点击圆形状态按钮即可查看或连接。'],
+  ssh: ['SSH & SCP 工作台', '站点管理、Ytmux 远程终端与 WinSCP 风格双栏 SCP 文件传输（严格独立模块）。'],
+  workspace: ['Serial 串口连接', '单列简洁操作物理串口并在 MobaXterm 中打开独占共享桥梁。'],
   telnet: ['Telnet 连接', '填写主机 IP 与端口在 MobaXterm 中打开 Telnet，安全规则与串口一致。'],
-  ssh: ['SSH · Tmux（Ytmux）', '支持新标签或复用 Moba 已保存会话，使用独立的 Linux/Tmux 智能命令提示。'],
-  sessions: ['桥梁与权限控制', '管理串口与 Telnet 助手读写权限并监视当前活跃 SSH 会话。'],
-  history: ['最近连接记录', '分类管理串口、Telnet 与 SSH 常用连接预设，支持一键重连与编辑。'],
+  sessions: ['活跃会话与权限控制', '按 SSH、Serial、Telnet 分别监视当前活跃会话与助手读写权限。'],
+  history: ['预设与连接记录', '分类管理 Serial、Telnet 与 SSH & SCP 站点预设，支持一键重连与编辑。'],
   ai: ['终端命令行提示', '配置大模型提示、测试连通性并查看支持高阶管道命令的快捷键说明。'],
-  settings: ['环境依赖与 MCP 接入', '检查 hub4com / MobaXterm / ssh.exe 路径并获取 MCP 客户端配置。']
+  settings: ['环境依赖与系统托盘', '检查运行组件路径、系统托盘后台模式及 MCP 客户端配置。']
 };
 
 function applyTheme(theme) {
@@ -2015,9 +2786,11 @@ function updateDepDisplay(result) {
   const nodeEl = document.getElementById('dep-node-state');
   const hubEl = document.getElementById('dep-hub-state');
   const mobaEl = document.getElementById('dep-moba-state');
+  const sshDepEl = document.getElementById('dep-ssh-state');
   if (nodeEl) nodeEl.textContent = result.nodeVersion ? '已就绪 · ' + result.nodeVersion : '未检测到';
   if (hubEl) hubEl.textContent = result.hub ? (result.hubSource === 'custom' ? '自定义 · ' : '自动识别 · ') + result.hub : '缺失：请点击浏览或安装 hub4com';
   if (mobaEl) mobaEl.textContent = result.moba ? (result.mobaSource === 'custom' ? '自定义 · ' : '自动识别 · ') + result.moba : '缺失：请点击浏览或安装 MobaXterm';
+  if (sshDepEl) sshDepEl.textContent = result.ssh?.sshPath ? ('ssh ✓ · scp ' + (result.ssh?.scpPath ? '✓' : '缺失')) : '未检测到 OpenSSH';
 
   const ready = !!(result.hub && result.moba);
   const dot = document.getElementById('nav-settings-dot');
@@ -2063,6 +2836,11 @@ async function refresh() {
       syncTelnetFields(result.telnet);
       syncSshFields(result.ssh);
       syncMcpField(result.mcp);
+      const ctt = document.getElementById('close-to-tray-toggle');
+      if (ctt) ctt.checked = result.closeToTray !== false;
+      if (typeof window !== 'undefined' && typeof window.benchrelaySetCloseToTray === 'function') {
+        window.benchrelaySetCloseToTray(result.closeToTray !== false);
+      }
       initialized = true;
     }
 
@@ -2297,6 +3075,97 @@ function syncTelnetFields(tn) {
   }
   if (bm && !bm.value && tn.bookmark) bm.value = tn.bookmark;
   updateTelnetBookmarkWarning();
+}
+
+let latestSessionsCache = { sessions: [], sshSessions: [], telnetSessions: [] };
+
+function updateOrbVisual(wrapId, stateTextId, state, labelText) {
+  const wrap = document.getElementById(wrapId);
+  const txt = document.getElementById(stateTextId);
+  if (wrap && typeof wrap.setAttribute === 'function') {
+    wrap.setAttribute('data-state', state);
+  }
+  if (txt) txt.textContent = labelText;
+}
+
+function updateAllOrbs() {
+  const activeSerial = latestSessionsCache.sessions || [];
+  const activeTelnet = latestSessionsCache.telnetSessions || [];
+  const activeSsh = latestSessionsCache.sshSessions || [];
+
+  // 1. SSH & SCP Orb
+  const sshTargetVal = document.getElementById('ssh-target')?.value.trim() || '';
+  const sshPortVal = document.getElementById('ssh-port')?.value.trim() || '22';
+  const sshState = activeSsh.some(x => x.connected) ? 'connected' : activeSsh.length ? 'busy' : 'idle';
+  const sshLabel = activeSsh.length ? ('已连接 · ' + activeSsh.length) : '待连接';
+  updateOrbVisual('orb-ssh', 'orb-ssh-state', sshState, sshLabel);
+  updateOrbVisual('orb-ssh-mini', 'ssh-orb-text', sshState, sshLabel);
+  const ovSshBadge = document.getElementById('ov-ssh-badge');
+  const ovSshSub = document.getElementById('orb-ssh-sub');
+  if (ovSshBadge) {
+    ovSshBadge.textContent = activeSsh.length ? activeSsh.length + ' 路活跃' : '待机';
+    ovSshBadge.className = 'tag ' + (activeSsh.length ? 'ok' : '');
+  }
+  if (ovSshSub) {
+    ovSshSub.textContent = activeSsh.length
+      ? (activeSsh[0].target + ':' + activeSsh[0].port)
+      : (sshTargetVal ? sshTargetVal + ':' + sshPortVal : '未配置目标站点');
+  }
+
+  // 2. Serial Orb
+  const port = com.value;
+  const isAttempting = !!connectionAttempts[port];
+  const curPerm = permissionState;
+  let serState = 'idle';
+  let serLabel = '未连接';
+  if (isAttempting) {
+    serState = 'busy';
+    serLabel = '连接中';
+  } else if (curPerm && curPerm.connected) {
+    serState = curPerm.mode === 'readwrite' ? 'readwrite' : 'connected';
+    serLabel = curPerm.mode === 'readwrite' ? '读写授权' : '已连接';
+  } else if (activeSerial.length) {
+    const anyRw = activeSerial.some(s => s.connected && s.mode === 'readwrite');
+    serState = anyRw ? 'readwrite' : activeSerial.some(s => s.connected) ? 'connected' : 'busy';
+    serLabel = anyRw ? '读写授权' : (activeSerial.length + ' 路活跃');
+  }
+  updateOrbVisual('orb-serial', 'orb-serial-state', serState, serLabel);
+  updateOrbVisual('orb-serial-mini', 'serial-orb-text', serState, serLabel);
+  const ovSerBadge = document.getElementById('ov-serial-badge');
+  const ovSerSub = document.getElementById('orb-serial-sub');
+  if (ovSerBadge) {
+    ovSerBadge.textContent = activeSerial.length ? (activeSerial.length + ' 路活跃') : (availablePorts.length + ' 端口');
+    ovSerBadge.className = 'tag ' + (serState === 'readwrite' ? 'warn' : serState === 'connected' ? 'ok' : '');
+  }
+  if (ovSerSub) {
+    const alias = deviceDetailsMap.get(port)?.alias;
+    ovSerSub.textContent = port ? (port + (alias ? ' [' + alias + ']' : '') + ' · ' + effectiveBaud() + ' bps') : '等待检测物理串口';
+  }
+
+  // 3. Telnet Orb
+  const tnHostVal = document.getElementById('telnet-host')?.value.trim() || '';
+  const tnPortVal = document.getElementById('telnet-port')?.value.trim() || '23';
+  let tnState = 'idle';
+  let tnLabel = '未连接';
+  if (activeTelnet.length) {
+    const anyRw = activeTelnet.some(s => s.connected && s.mode === 'readwrite');
+    const anyConn = activeTelnet.some(s => s.connected);
+    tnState = anyRw ? 'readwrite' : anyConn ? 'connected' : 'busy';
+    tnLabel = anyRw ? '读写授权' : anyConn ? ('已连接 · ' + activeTelnet.length) : '连接中';
+  }
+  updateOrbVisual('orb-telnet', 'orb-telnet-state', tnState, tnLabel);
+  updateOrbVisual('orb-telnet-mini', 'telnet-orb-text', tnState, tnLabel);
+  const ovTnBadge = document.getElementById('ov-telnet-badge');
+  const ovTnSub = document.getElementById('orb-telnet-sub');
+  if (ovTnBadge) {
+    ovTnBadge.textContent = activeTelnet.length ? (activeTelnet.length + ' 路活跃') : '待机';
+    ovTnBadge.className = 'tag ' + (tnState === 'readwrite' ? 'warn' : tnState === 'connected' ? 'ok' : '');
+  }
+  if (ovTnSub) {
+    ovTnSub.textContent = activeTelnet.length
+      ? activeTelnet[0].target
+      : (tnHostVal ? tnHostVal + ':' + tnPortVal : '未设置 Telnet 主机');
+  }
 }
 
 function renderTelnetSessions(telnetSessions) {
@@ -2548,6 +3417,26 @@ function renderSshHistoryList(container, items, compact) {
   }
 }
 
+function syncSiteSelectOptions() {
+  const sel = document.getElementById('scp-site-select');
+  if (!sel || typeof sel.replaceChildren !== 'function' || typeof sel.add !== 'function') return;
+  const prev = sel.value;
+  sel.replaceChildren();
+  if (!sshHistoryCache.length) {
+    sel.add(new Option('当前表单站点（点击右侧新建/编辑保存）', '__custom__'));
+  } else {
+    for (const s of sshHistoryCache) {
+      const lbl = (s.alias ? '[' + s.alias + '] ' : '') + s.target + ':' + s.port;
+      sel.add(new Option(lbl, s.id));
+    }
+  }
+  if (prev && sshHistoryCache.some(x => x.id === prev)) {
+    sel.value = prev;
+  } else if (sshHistoryCache.length) {
+    sel.value = sshHistoryCache[0].id;
+  }
+}
+
 async function loadSshHistory() {
   try {
     const res = await api('/api/ssh/history');
@@ -2555,6 +3444,7 @@ async function loadSshHistory() {
     updateNavHistoryBadge();
     renderSshHistoryList(document.getElementById('quick-ssh-history-list'), sshHistoryCache, true);
     renderSshHistoryList(document.getElementById('ssh-history-list'), sshHistoryCache, false);
+    syncSiteSelectOptions();
   } catch {}
 }
 
@@ -2579,8 +3469,10 @@ async function refreshSessions() {
   if (!listEl) return;
   try {
     const { sessions, sshSessions = [], telnetSessions = [] } = await api('/api/sessions');
+    latestSessionsCache = { sessions, sshSessions, telnetSessions };
     renderTelnetSessions(telnetSessions);
     renderSshSessions(sshSessions);
+    updateAllOrbs();
     if (badge) badge.textContent = String(sessions.length + telnetSessions.length + sshSessions.length);
     listEl.replaceChildren();
     if (!sessions.length) {
@@ -2658,6 +3550,7 @@ function setConnection(kind, text) {
   const badge = document.getElementById('connection-state');
   badge.className = 'pill ' + kind;
   badge.textContent = text;
+  updateAllOrbs();
 }
 
 async function monitorConnection(port, id) {
@@ -2710,6 +3603,7 @@ function displayPermission(state) {
   ro.classList.toggle('active-mode', isRo);
   rw.classList.toggle('active-mode', isRw);
   if (thumb) thumb.className = 'perm-thumb' + (isRw ? ' rw' : isRo ? ' ro' : '');
+  updateAllOrbs();
 }
 
 async function getPermission(port) {
@@ -3339,9 +4233,588 @@ if (rescanDepsBtn) rescanDepsBtn.onclick = async () => { initialized = false; aw
 const refreshSessionsBtn = document.getElementById('refresh-sessions');
 if (refreshSessionsBtn) refreshSessionsBtn.onclick = () => refreshSessions();
 
+// ======================== Tray, Background Pause & Orbs ========================
+function triggerHideToTray() {
+  if (typeof window !== 'undefined' && typeof window.benchrelayHideToTray === 'function') {
+    window.benchrelayHideToTray();
+  } else {
+    message('当前在外部浏览器调试模式下，托盘隐藏功能仅在桌面客户端窗口中可用。', true);
+  }
+}
+
+const hideTrayBtn = document.getElementById('hide-to-tray-btn');
+if (hideTrayBtn) hideTrayBtn.onclick = triggerHideToTray;
+const settingsHideBtn = document.getElementById('settings-hide-tray');
+if (settingsHideBtn) settingsHideBtn.onclick = triggerHideToTray;
+
+const settingsQuitBtn = document.getElementById('settings-quit-app');
+if (settingsQuitBtn) {
+  settingsQuitBtn.onclick = () => {
+    if (typeof window !== 'undefined' && typeof window.benchrelayQuitApp === 'function') {
+      window.benchrelayQuitApp();
+    } else {
+      message('请在系统托盘菜单或关闭桌面窗口退出应用。');
+    }
+  };
+}
+
+const closeToTrayToggle = document.getElementById('close-to-tray-toggle');
+if (closeToTrayToggle) {
+  closeToTrayToggle.onchange = async () => {
+    const enabled = Boolean(closeToTrayToggle.checked);
+    if (typeof window !== 'undefined' && typeof window.benchrelaySetCloseToTray === 'function') {
+      window.benchrelaySetCloseToTray(enabled);
+    }
+    try {
+      await api('/api/preference', 'POST', { closeToTray: enabled });
+      message(enabled ? '已启用：关闭窗口将隐藏到托盘后台运行。' : '已切换：关闭窗口将直接退出程序。');
+    } catch (e) {
+      message(e.message, true);
+    }
+  };
+}
+
+// Overview & Workspace Circular Orb interactions (strictly separated per protocol)
+function bindBtn(id, fn) {
+  const el = document.getElementById(id);
+  if (el) el.onclick = fn;
+}
+
+bindBtn('ov-goto-ssh', () => { switchView('ssh'); switchSshSubtab('terminal'); });
+bindBtn('ov-goto-scp', () => { switchView('ssh'); switchSshSubtab('scp'); });
+bindBtn('ov-goto-serial', () => switchView('workspace'));
+bindBtn('ov-goto-telnet', () => switchView('telnet'));
+bindBtn('ov-goto-sessions', () => switchView('sessions'));
+
+bindBtn('orb-ssh-btn', () => { switchView('ssh'); });
+bindBtn('ssh-orb-btn', () => document.getElementById('open-ssh')?.click());
+
+bindBtn('orb-serial-btn', () => {
+  if (availablePorts.length && !(permissionState && permissionState.connected)) {
+    document.getElementById('open')?.click();
+  } else {
+    switchView('workspace');
+  }
+});
+bindBtn('ov-connect-serial', () => document.getElementById('open')?.click());
+bindBtn('serial-orb-btn', () => document.getElementById('open')?.click());
+
+bindBtn('orb-telnet-btn', () => {
+  const h = document.getElementById('telnet-host')?.value.trim();
+  if (h && !(latestSessionsCache.telnetSessions || []).length) {
+    document.getElementById('open-telnet')?.click();
+  } else {
+    switchView('telnet');
+  }
+});
+bindBtn('ov-connect-telnet', () => {
+  const h = document.getElementById('telnet-host')?.value.trim();
+  if (h) document.getElementById('open-telnet')?.click();
+  else switchView('telnet');
+});
+bindBtn('telnet-orb-btn', () => document.getElementById('open-telnet')?.click());
+
+// ======================== SSH & SCP Subtabs & Editable Sites ========================
+function switchSshSubtab(tab) {
+  const bTerm = document.getElementById('ssh-subtab-btn-term');
+  const bScp = document.getElementById('ssh-subtab-btn-scp');
+  const pTerm = document.getElementById('ssh-subtab-terminal');
+  const pScp = document.getElementById('ssh-subtab-scp');
+  if (bTerm) bTerm.classList.toggle('active', tab === 'terminal');
+  if (bScp) bScp.classList.toggle('active', tab === 'scp');
+  if (pTerm) pTerm.hidden = tab !== 'terminal';
+  if (pScp) pScp.hidden = tab !== 'scp';
+  const wc = document.querySelector?.('#view-ssh .scp-wide-col');
+  if (wc) wc.classList.toggle('scp-expanded', tab === 'scp');
+  if (tab === 'scp') initScpPaneOnce();
+}
+
+bindBtn('ssh-subtab-btn-term', () => switchSshSubtab('terminal'));
+bindBtn('ssh-subtab-btn-scp', () => switchSshSubtab('scp'));
+
+let editingSiteId = null;
+
+function applySiteToSshForm(site) {
+  if (!site) return;
+  const setV = (id, v) => { const el = document.getElementById(id); if (el) el.value = v || ''; };
+  setV('ssh-alias', site.alias);
+  setV('ssh-target', site.target);
+  setV('ssh-port', String(site.port || 22));
+  setV('ssh-cwd', site.cwd || '');
+  setV('ssh-launchmode', site.mode || 'direct');
+  setV('ssh-bookmark', site.bookmark || '');
+  const yEl = document.getElementById('ssh-ytmux');
+  if (yEl) yEl.checked = site.useYtmux !== false;
+  const bmOpts = document.getElementById('ssh-bookmark-options');
+  if (bmOpts) bmOpts.hidden = (site.mode || 'direct') !== 'bookmark';
+  const rp = document.getElementById('scp-remote-path');
+  if (rp && site.cwd) rp.value = site.cwd;
+  updateAllOrbs();
+}
+
+const scpSiteSelect = document.getElementById('scp-site-select');
+if (scpSiteSelect) {
+  scpSiteSelect.onchange = () => {
+    const found = sshHistoryCache.find(x => x.id === scpSiteSelect.value);
+    if (found) applySiteToSshForm(found);
+  };
+}
+
+function getActiveScpSiteSpec() {
+  const selId = document.getElementById('scp-site-select')?.value;
+  const stored = sshHistoryCache.find(x => x.id === selId);
+  const target = (stored?.target || document.getElementById('ssh-target')?.value || '').trim();
+  const port = Number(stored?.port || document.getElementById('ssh-port')?.value || 22);
+  return {
+    id: stored?.id || '',
+    alias: stored?.alias || document.getElementById('ssh-alias')?.value.trim() || '',
+    target,
+    port,
+    identityFile: stored?.identityFile || '',
+    legacyScp: Boolean(stored?.legacyScp),
+    password: document.getElementById('scp-session-password')?.value || ''
+  };
+}
+
+function openSiteEditor(site, isNew) {
+  const card = document.getElementById('site-editor-card');
+  if (!card) return;
+  editingSiteId = isNew ? null : (site?.id || null);
+  const titleEl = document.getElementById('site-editor-title');
+  if (titleEl) titleEl.textContent = isNew ? '新建目标站点' : '编辑目标站点';
+  const setV = (id, v) => { const el = document.getElementById(id); if (el) el.value = v || ''; };
+  setV('site-alias', site?.alias || '');
+  setV('site-target', site?.target || '');
+  setV('site-port', String(site?.port || 22));
+  setV('site-cwd', site?.cwd || '');
+  setV('site-identity', site?.identityFile || '');
+  setV('site-mode', site?.mode || 'direct');
+  setV('site-bookmark', site?.bookmark || '');
+  const bmWrap = document.getElementById('site-bookmark-wrap');
+  if (bmWrap) bmWrap.hidden = (site?.mode || 'direct') !== 'bookmark';
+  const yEl = document.getElementById('site-ytmux');
+  if (yEl) yEl.checked = site?.useYtmux !== false;
+  const legEl = document.getElementById('site-legacy-scp');
+  if (legEl) legEl.checked = Boolean(site?.legacyScp);
+  card.hidden = false;
+}
+
+const siteModeEl = document.getElementById('site-mode');
+if (siteModeEl) {
+  siteModeEl.onchange = () => {
+    const wrap = document.getElementById('site-bookmark-wrap');
+    if (wrap) wrap.hidden = siteModeEl.value !== 'bookmark';
+  };
+}
+
+bindBtn('site-new-btn', () => {
+  openSiteEditor({ target: '', port: 22, cwd: '~', useYtmux: true, mode: 'direct' }, true);
+});
+bindBtn('site-edit-btn', () => {
+  const selId = document.getElementById('scp-site-select')?.value;
+  const existing = sshHistoryCache.find(x => x.id === selId) || {
+    alias: document.getElementById('ssh-alias')?.value.trim() || '',
+    target: document.getElementById('ssh-target')?.value.trim() || '',
+    port: Number(document.getElementById('ssh-port')?.value || 22),
+    cwd: document.getElementById('ssh-cwd')?.value.trim() || '',
+    useYtmux: Boolean(document.getElementById('ssh-ytmux')?.checked),
+    mode: document.getElementById('ssh-launchmode')?.value || 'direct',
+    bookmark: document.getElementById('ssh-bookmark')?.value.trim() || ''
+  };
+  openSiteEditor(existing, !existing.id);
+});
+bindBtn('site-cancel-btn', () => {
+  const card = document.getElementById('site-editor-card');
+  if (card) card.hidden = true;
+});
+bindBtn('site-browse-key', async () => {
+  try {
+    const res = await api('/api/scp/browse-key', 'POST', {});
+    const el = document.getElementById('site-identity');
+    if (!res.cancelled && res.path && el) el.value = res.path;
+  } catch (e) {
+    message(e.message, true);
+  }
+});
+bindBtn('site-save-btn', async () => {
+  const btn = document.getElementById('site-save-btn');
+  if (btn) btn.disabled = true;
+  try {
+    const res = await api('/api/ssh/site/save', 'POST', {
+      id: editingSiteId || '',
+      alias: document.getElementById('site-alias')?.value.trim() || '',
+      target: document.getElementById('site-target')?.value.trim() || '',
+      port: Number(document.getElementById('site-port')?.value || 22),
+      cwd: document.getElementById('site-cwd')?.value.trim() || '',
+      identityFile: document.getElementById('site-identity')?.value.trim() || '',
+      legacyScp: Boolean(document.getElementById('site-legacy-scp')?.checked),
+      useYtmux: Boolean(document.getElementById('site-ytmux')?.checked),
+      mode: document.getElementById('site-mode')?.value || 'direct',
+      bookmark: document.getElementById('site-bookmark')?.value.trim() || ''
+    });
+    const card = document.getElementById('site-editor-card');
+    if (card) card.hidden = true;
+    await loadSshHistory();
+    const sel = document.getElementById('scp-site-select');
+    if (sel && res.site?.id) sel.value = res.site.id;
+    applySiteToSshForm(res.site);
+    message('目标站点已保存：' + res.site.target + ':' + res.site.port);
+  } catch (e) {
+    message(e.message, true);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+});
+bindBtn('site-delete-btn', async () => {
+  const selId = document.getElementById('scp-site-select')?.value;
+  if (!selId || selId === '__custom__') return;
+  try {
+    await api('/api/ssh/history/delete', 'POST', { id: selId });
+    await loadSshHistory();
+    message('已删除该目标站点预设。');
+  } catch (e) {
+    message(e.message, true);
+  }
+});
+
+// ======================== WinSCP Dual-Pane SCP Browser ========================
+let scpInitialized = false;
+let scpLocalState = { path: '', parent: '', items: [], selected: new Set() };
+let scpRemoteState = { path: '~', parent: '', items: [], selected: new Set(), connected: false };
+
+function formatFileSize(bytes, kind) {
+  if (kind === 'dir') return '<文件夹>';
+  if (!Number.isFinite(bytes) || bytes < 0) return '-';
+  if (bytes < 1024) return bytes + ' B';
+  if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+  if (bytes < 1024 * 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+  return (bytes / (1024 * 1024 * 1024)).toFixed(2) + ' GB';
+}
+
+function appendScpLog(text, kind = '') {
+  const box = document.getElementById('scp-transfer-log');
+  if (!box || typeof document.createElement !== 'function') return;
+  const row = document.createElement('div');
+  row.className = 'scp-log-entry' + (kind ? ' ' + kind : '');
+  const now = new Date();
+  const ts = now.toTimeString ? now.toTimeString().slice(0, 8) : '';
+  row.textContent = '[' + ts + '] ' + text;
+  box.prepend(row);
+  while (box.children && box.children.length > 40) {
+    box.lastChild?.remove?.();
+  }
+}
+
+function renderFileList(containerId, summaryId, state, onEnterDir, onPreviewFile) {
+  const box = document.getElementById(containerId);
+  const sum = document.getElementById(summaryId);
+  if (!box) return;
+  box.replaceChildren();
+  const header = document.createElement('div');
+  header.className = 'scp-file-row header-row';
+  header.innerHTML = '<span></span><span>名称</span><span class="scp-file-size">大小</span><span class="scp-file-date">修改时间/权限</span>';
+  box.append(header);
+
+  if (!state.items.length) {
+    const empty = document.createElement('div');
+    empty.className = 'empty-state';
+    empty.style.margin = '12px';
+    empty.textContent = '该目录为空。';
+    box.append(empty);
+  } else {
+    for (const item of state.items) {
+      const row = document.createElement('div');
+      row.className = 'scp-file-row' + (state.selected.has(item.path) ? ' selected' : '');
+
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.checked = state.selected.has(item.path);
+      cb.onclick = e => {
+        e.stopPropagation();
+        if (cb.checked) state.selected.add(item.path);
+        else state.selected.delete(item.path);
+        row.classList.toggle('selected', cb.checked);
+        updatePaneSummary();
+      };
+
+      const nameEl = document.createElement('div');
+      nameEl.className = 'scp-file-name';
+      const icon = document.createElement('span');
+      icon.textContent = item.kind === 'dir' ? '📁' : item.kind === 'link' ? '🔗' : '📄';
+      const label = document.createElement('span');
+      label.textContent = item.name + (item.linkTarget ? ' -> ' + item.linkTarget : '');
+      nameEl.append(icon, label);
+
+      const szEl = document.createElement('span');
+      szEl.className = 'scp-file-size';
+      szEl.textContent = formatFileSize(item.size, item.kind);
+
+      const dtEl = document.createElement('span');
+      dtEl.className = 'scp-file-date';
+      if (item.modified) {
+        dtEl.textContent = item.modified;
+      } else if (item.mtimeMs) {
+        const d = new Date(item.mtimeMs);
+        dtEl.textContent = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+      } else {
+        dtEl.textContent = item.perms || '-';
+      }
+
+      row.onclick = () => {
+        if (state.selected.has(item.path)) state.selected.delete(item.path);
+        else state.selected.add(item.path);
+        cb.checked = state.selected.has(item.path);
+        row.classList.toggle('selected', cb.checked);
+        updatePaneSummary();
+      };
+      row.ondblclick = () => {
+        if (item.kind === 'dir' || item.kind === 'link') onEnterDir(item.path);
+        else if (onPreviewFile) onPreviewFile(item.path);
+      };
+
+      row.append(cb, nameEl, szEl, dtEl);
+      box.append(row);
+    }
+  }
+
+  function updatePaneSummary() {
+    if (sum) sum.textContent = (state.items.length + ' 项 · 已选 ' + state.selected.size + ' 项');
+  }
+  updatePaneSummary();
+}
+
+async function loadLocalDrivesAndInit() {
+  const data = await api('/api/fs/drives');
+  const sel = document.getElementById('scp-drive-select');
+  const chips = document.getElementById('scp-quick-drives');
+  if (sel && sel.replaceChildren && sel.add) {
+    sel.replaceChildren();
+    for (const d of (data.drives || [])) {
+      sel.add(new Option(d.path + (d.label ? ' (' + d.label + ')' : ''), d.path));
+    }
+    sel.onchange = () => { if (sel.value) loadLocalDirectory(sel.value); };
+  }
+  if (chips && chips.replaceChildren) {
+    chips.replaceChildren();
+    for (const q of (data.quickPaths || [])) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'sm';
+      b.textContent = q.label;
+      b.onclick = () => loadLocalDirectory(q.path);
+      chips.append(b);
+    }
+  }
+  const initialDir = (data.quickPaths && data.quickPaths[0]?.path) || (data.drives && data.drives[0]?.path) || 'C:\\';
+  await loadLocalDirectory(initialDir);
+}
+
+async function loadLocalDirectory(targetPath) {
+  try {
+    const res = await api('/api/fs/list', 'POST', { path: targetPath });
+    scpLocalState = { path: res.path, parent: res.parent || '', items: res.items || [], selected: new Set() };
+    const pathInp = document.getElementById('scp-local-path');
+    if (pathInp) pathInp.value = res.path;
+    const drvSel = document.getElementById('scp-drive-select');
+    if (drvSel && res.root) {
+      for (const opt of (drvSel.options || [])) {
+        if (opt.value.toUpperCase() === res.root.toUpperCase()) { drvSel.value = opt.value; break; }
+      }
+    }
+    renderFileList('scp-local-list', 'scp-local-summary', scpLocalState, loadLocalDirectory, null);
+  } catch (e) {
+    message(e.message, true);
+  }
+}
+
+async function loadRemoteDirectory(remotePath) {
+  const site = getActiveScpSiteSpec();
+  if (!site.target) {
+    message('请先选择或编辑目标站点（如 yangyi@192.168.3.16）。', true);
+    return;
+  }
+  const tag = document.getElementById('scp-status-tag');
+  if (tag) { tag.textContent = '读取远端中…'; tag.className = 'tag'; }
+  try {
+    const reqPath = remotePath !== undefined ? remotePath : (document.getElementById('scp-remote-path')?.value.trim() || '~');
+    const res = await api('/api/scp/remote/list', 'POST', { ...site, remotePath: reqPath });
+    scpRemoteState = { path: res.path, parent: res.parent || '', items: res.items || [], selected: new Set(), connected: true };
+    const inp = document.getElementById('scp-remote-path');
+    if (inp) inp.value = res.path;
+    const titleEl = document.getElementById('scp-remote-title');
+    if (titleEl) titleEl.textContent = '远端站点：' + site.target + ':' + site.port;
+    if (tag) { tag.textContent = '已连接'; tag.className = 'tag ok'; }
+    renderFileList('scp-remote-list', 'scp-remote-summary', scpRemoteState, loadRemoteDirectory, previewRemoteFile);
+    appendScpLog('已刷新远端目录: ' + site.target + ':' + res.path + ' (' + res.items.length + ' 项)', 'ok');
+  } catch (e) {
+    if (tag) { tag.textContent = '连接失败'; tag.className = 'tag err'; }
+    appendScpLog('远端目录读取失败: ' + e.message, 'err');
+    message(e.message, true);
+  }
+}
+
+async function previewRemoteFile(filePath) {
+  const site = getActiveScpSiteSpec();
+  if (!site.target || !filePath) return;
+  try {
+    const res = await api('/api/scp/remote/preview', 'POST', { ...site, filePath });
+    const modal = document.getElementById('remote-preview-modal');
+    const title = document.getElementById('remote-preview-title');
+    const meta = document.getElementById('remote-preview-meta');
+    const body = document.getElementById('remote-preview-body');
+    if (title) title.textContent = res.path;
+    if (meta) meta.textContent = formatFileSize(res.sizeBytes, 'file') + (res.truncated ? ' · 仅显示前 128 KB' : '');
+    if (body) body.textContent = res.content || '(空文件)';
+    if (modal) modal.hidden = false;
+  } catch (e) {
+    message(e.message, true);
+  }
+}
+
+function initScpPaneOnce() {
+  if (scpInitialized) return;
+  scpInitialized = true;
+  loadLocalDrivesAndInit().catch(e => message(e.message, true));
+}
+
+bindBtn('remote-preview-close', () => {
+  const modal = document.getElementById('remote-preview-modal');
+  if (modal) modal.hidden = true;
+});
+
+bindBtn('scp-local-go', () => loadLocalDirectory(document.getElementById('scp-local-path')?.value || ''));
+bindBtn('scp-local-refresh', () => loadLocalDirectory(scpLocalState.path || document.getElementById('scp-local-path')?.value || ''));
+bindBtn('scp-local-up', () => { if (scpLocalState.parent) loadLocalDirectory(scpLocalState.parent); });
+bindBtn('scp-local-clear-sel', () => {
+  scpLocalState.selected.clear();
+  renderFileList('scp-local-list', 'scp-local-summary', scpLocalState, loadLocalDirectory, null);
+});
+bindBtn('scp-local-mkdir', async () => {
+  if (!scpLocalState.path) return;
+  const name = typeof prompt === 'function' ? prompt('新建本地文件夹名称：') : '';
+  if (!name || !name.trim()) return;
+  try {
+    await api('/api/fs/mkdir', 'POST', { path: scpLocalState.path, name: name.trim() });
+    await loadLocalDirectory(scpLocalState.path);
+  } catch (e) {
+    message(e.message, true);
+  }
+});
+
+bindBtn('scp-remote-connect', () => loadRemoteDirectory());
+bindBtn('scp-remote-home', () => loadRemoteDirectory('~'));
+bindBtn('scp-remote-up', () => { if (scpRemoteState.parent) loadRemoteDirectory(scpRemoteState.parent); });
+bindBtn('scp-remote-clear-sel', () => {
+  scpRemoteState.selected.clear();
+  renderFileList('scp-remote-list', 'scp-remote-summary', scpRemoteState, loadRemoteDirectory, previewRemoteFile);
+});
+bindBtn('scp-remote-mkdir', async () => {
+  const site = getActiveScpSiteSpec();
+  const base = document.getElementById('scp-remote-path')?.value.trim() || scpRemoteState.path || '~';
+  if (!site.target) return message('请先选择或编辑目标站点。', true);
+  const name = typeof prompt === 'function' ? prompt('在远端 [' + base + '] 下新建目录名称：') : '';
+  if (!name || !name.trim()) return;
+  try {
+    await api('/api/scp/remote/mkdir', 'POST', { ...site, parentPath: base, name: name.trim() });
+    await loadRemoteDirectory(base);
+  } catch (e) {
+    message(e.message, true);
+  }
+});
+
+bindBtn('scp-preview-btn', () => {
+  const first = [...scpRemoteState.selected][0];
+  if (!first) return message('请先在右侧远端面板勾选一个要查看的文件。', true);
+  previewRemoteFile(first);
+});
+
+bindBtn('scp-upload-btn', async () => {
+  const site = getActiveScpSiteSpec();
+  const remoteDir = document.getElementById('scp-remote-path')?.value.trim() || scpRemoteState.path || '~';
+  const selectedPaths = [...scpLocalState.selected];
+  if (!site.target) return message('请先选择或编辑 SCP 目标站点。', true);
+  if (!selectedPaths.length) return message('请在左侧本地文件列表中勾选要上传的文件或文件夹。', true);
+  const items = selectedPaths.map(p => scpLocalState.items.find(x => x.path === p) || { path: p, kind: 'file' });
+  const btn = document.getElementById('scp-upload-btn');
+  const tag = document.getElementById('scp-status-tag');
+  if (btn) btn.disabled = true;
+  if (tag) { tag.textContent = 'SCP 上传中…'; tag.className = 'tag warn'; }
+  appendScpLog('开始 SCP 上传 ' + items.length + ' 项 -> ' + site.target + ':' + remoteDir);
+  try {
+    const res = await api('/api/scp/transfer', 'POST', { ...site, direction: 'upload', remoteDir, items });
+    if (tag) { tag.textContent = res.usedLegacyScp ? '完成 (SCP -O)' : '传输完成'; tag.className = 'tag ok'; }
+    appendScpLog('SCP 上传成功 (' + res.count + ' 项，耗时 ' + res.durationMs + 'ms' + (res.usedLegacyScp ? '，已自动兼容 -O' : '') + ')', 'ok');
+    message('SCP 上传完成：' + res.count + ' 项已拷贝到 ' + site.target + ':' + remoteDir);
+    await loadRemoteDirectory(remoteDir);
+  } catch (e) {
+    if (tag) { tag.textContent = '传输失败'; tag.className = 'tag err'; }
+    appendScpLog('SCP 上传失败: ' + e.message, 'err');
+    message(e.message, true);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+});
+
+bindBtn('scp-download-btn', async () => {
+  const site = getActiveScpSiteSpec();
+  const localDir = scpLocalState.path || document.getElementById('scp-local-path')?.value.trim();
+  const selectedPaths = [...scpRemoteState.selected];
+  if (!site.target) return message('请先选择或编辑 SCP 目标站点。', true);
+  if (!localDir) return message('请先在左侧打开目标本地目录。', true);
+  if (!selectedPaths.length) return message('请在右侧远端文件列表中勾选要下载的文件或文件夹。', true);
+  const items = selectedPaths.map(p => scpRemoteState.items.find(x => x.path === p) || { path: p, kind: 'file' });
+  const btn = document.getElementById('scp-download-btn');
+  const tag = document.getElementById('scp-status-tag');
+  if (btn) btn.disabled = true;
+  if (tag) { tag.textContent = 'SCP 下载中…'; tag.className = 'tag warn'; }
+  appendScpLog('开始 SCP 下载 ' + items.length + ' 项 -> ' + localDir);
+  try {
+    const res = await api('/api/scp/transfer', 'POST', { ...site, direction: 'download', localDir, items });
+    if (tag) { tag.textContent = res.usedLegacyScp ? '完成 (SCP -O)' : '传输完成'; tag.className = 'tag ok'; }
+    appendScpLog('SCP 下载成功 (' + res.count + ' 项，耗时 ' + res.durationMs + 'ms)', 'ok');
+    message('SCP 下载完成：已拷贝到 ' + localDir);
+    await loadLocalDirectory(localDir);
+  } catch (e) {
+    if (tag) { tag.textContent = '传输失败'; tag.className = 'tag err'; }
+    appendScpLog('SCP 下载失败: ' + e.message, 'err');
+    message(e.message, true);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+});
+
+bindBtn('scp-clear-log', () => {
+  const box = document.getElementById('scp-transfer-log');
+  if (box) box.replaceChildren();
+});
+
+const localPathInput = document.getElementById('scp-local-path');
+if (localPathInput) {
+  localPathInput.onkeydown = e => { if (e.key === 'Enter') loadLocalDirectory(localPathInput.value); };
+}
+const remotePathInput = document.getElementById('scp-remote-path');
+if (remotePathInput) {
+  remotePathInput.onkeydown = e => { if (e.key === 'Enter') loadRemoteDirectory(remotePathInput.value); };
+}
+
+if (typeof document.addEventListener === 'function') {
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) {
+      refresh();
+      refreshPermission();
+    }
+  });
+}
+
 refresh();
-setInterval(refresh, 6000);
-setInterval(refreshPermission, 1000);
+setInterval(() => {
+  if (typeof document.hidden === 'boolean' && document.hidden) return;
+  refresh();
+}, 6000);
+setInterval(() => {
+  if (typeof document.hidden === 'boolean' && document.hidden) return;
+  refreshPermission();
+}, 1000);
 </script>
 </body>
 </html>

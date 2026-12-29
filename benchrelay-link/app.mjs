@@ -6,6 +6,17 @@ import crypto from 'node:crypto';
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
+import {
+  findScp,
+  listLocalDrives,
+  listLocalDir,
+  createLocalDir,
+  browseIdentityKey,
+  listRemoteDir,
+  createRemoteDir,
+  readRemotePreview,
+  transferScp
+} from './scp.mjs';
 
 const execute = promisify(execFile);
 const dir = path.dirname(fileURLToPath(import.meta.url));
@@ -115,6 +126,8 @@ async function readSshHistory() {
         port: entry.port,
         useYtmux: entry.useYtmux !== false,
         cwd: typeof entry.cwd === 'string' ? entry.cwd : '',
+        identityFile: typeof entry.identityFile === 'string' ? entry.identityFile.slice(0, 260) : '',
+        legacyScp: Boolean(entry.legacyScp),
         mode: entry.mode,
         bookmark: entry.mode === 'bookmark' ? entry.bookmark : ''
       };
@@ -147,6 +160,8 @@ async function rememberSsh(data) {
     const bookmark = data.mode === 'bookmark' ? data.bookmark.trim() : '';
     const alias = String(data.alias || '').trim().slice(0, 40);
     const cwd = String(data.cwd || '').trim();
+    const identityFile = String(data.identityFile || '').replace(/[\r\n\x00-\x1f\x7f]/g, '').trim().slice(0, 260);
+    const legacyScp = Boolean(data.legacyScp);
     const useYtmux = data.useYtmux !== false;
     const found = items.find(
       x => x.target === data.target && x.port === data.port && x.useYtmux === useYtmux && x.cwd === cwd && x.mode === data.mode && x.bookmark === bookmark
@@ -158,6 +173,8 @@ async function rememberSsh(data) {
       port: data.port,
       useYtmux,
       cwd,
+      identityFile: identityFile || found?.identityFile || '',
+      legacyScp: data.legacyScp !== undefined ? legacyScp : Boolean(found?.legacyScp),
       mode: data.mode,
       bookmark
     };
@@ -885,6 +902,7 @@ const server = http.createServer(async (req, res) => {
         listActiveSshSessions(),
         listActiveTelnetSessions()
       ]);
+      const scpPath = await findScp(sshPath);
       const stableMcp = path.join(configDir, 'mcp', 'benchrelay-mcp.mjs');
       const mcpScript = (await present(stableMcp)) ? stableMcp : path.join(dir, 'mcp.mjs');
       const aiCfg = config.ai && typeof config.ai === 'object' ? config.ai : {};
@@ -904,6 +922,7 @@ const server = http.createServer(async (req, res) => {
         pendingBookmark,
         defaultMode: config.defaultMode === 'readwrite' ? 'readwrite' : 'readonly',
         theme: config.theme === 'dark' ? 'dark' : 'light',
+        closeToTray: config.closeToTray !== false,
         ai: {
           enabled: Boolean(aiCfg.enabled),
           baseUrl: aiCfg.baseUrl || '',
@@ -916,9 +935,12 @@ const server = http.createServer(async (req, res) => {
           port: Number.isInteger(sshCfg.port) ? sshCfg.port : 22,
           useYtmux: sshCfg.useYtmux !== false,
           cwd: sshCfg.cwd || '',
+          identityFile: sshCfg.identityFile || '',
+          legacyScp: Boolean(sshCfg.legacyScp),
           mode: sshCfg.mode === 'bookmark' ? 'bookmark' : 'direct',
           bookmark: sshCfg.bookmark || '',
           sshPath,
+          scpPath,
           hasConpty: conptyExe !== 'direct'
         },
         telnet: {
@@ -983,11 +1005,15 @@ const server = http.createServer(async (req, res) => {
         if (!['light', 'dark'].includes(body.theme)) throw Error('Invalid theme.');
         next.theme = body.theme;
       }
+      if (body.closeToTray !== undefined) {
+        next.closeToTray = Boolean(body.closeToTray);
+      }
       await saveConfig(next);
       res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({
         ok: true,
         defaultMode: next.defaultMode === 'readwrite' ? 'readwrite' : 'readonly',
-        theme: next.theme === 'dark' ? 'dark' : 'light'
+        theme: next.theme === 'dark' ? 'dark' : 'light',
+        closeToTray: next.closeToTray !== false
       }));
       return;
     }
@@ -1182,6 +1208,8 @@ const server = http.createServer(async (req, res) => {
       const useYtmux = data.useYtmux !== false;
       const cwd = String(data.cwd || '').replace(/[\r\n\x00-\x1f\x7f]/g, '').trim();
       const alias = String(data.alias || '').replace(/[\r\n\x00-\x1f\x7f]/g, '').trim().slice(0, 40);
+      const identityFile = String(data.identityFile || '').replace(/[\r\n\x00-\x1f\x7f]/g, '').trim().slice(0, 260);
+      const legacyScp = Boolean(data.legacyScp);
       const mode = data.mode;
       if (
         typeof id !== 'string' ||
@@ -1198,9 +1226,54 @@ const server = http.createServer(async (req, res) => {
       }
       await updateSshHistory(items => {
         if (!items.some(x => x.id === id)) throw Error('该 SSH 历史记录已不存在。');
-        return items.map(x => (x.id === id ? { id, alias, target, port: portNum, useYtmux, cwd, mode, bookmark } : x));
+        return items.map(x => (x.id === id ? { id, alias, target, port: portNum, useYtmux, cwd, identityFile, legacyScp, mode, bookmark } : x));
       });
       res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ ok: true }));
+      return;
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/ssh/site/save') {
+      const data = await readJsonBody(req, 4096);
+      const id = typeof data.id === 'string' && /^[a-f0-9]{24}$/.test(data.id) ? data.id : '';
+      const target = String(data.target || '').trim();
+      const portNum = Number(data.port || 22);
+      const useYtmux = data.useYtmux !== false;
+      const cwd = String(data.cwd || '').replace(/[\r\n\x00-\x1f\x7f]/g, '').trim();
+      const alias = String(data.alias || '').replace(/[\r\n\x00-\x1f\x7f]/g, '').trim().slice(0, 40);
+      const identityFile = String(data.identityFile || '').replace(/[\r\n\x00-\x1f\x7f]/g, '').trim().slice(0, 260);
+      const legacyScp = Boolean(data.legacyScp);
+      const mode = data.mode === 'bookmark' ? 'bookmark' : 'direct';
+      const bookmark = mode === 'bookmark' ? String(data.bookmark || '').trim() : '';
+      if (
+        !/^[A-Za-z0-9._-]+(?:@[A-Za-z0-9._:-]+)?$/.test(target) ||
+        !Number.isInteger(portNum) || portNum < 1 || portNum > 65535
+      ) {
+        throw Error('请检查站点主机（如 user@ip）和端口（1–65535）。');
+      }
+      if (mode === 'bookmark' && (!bookmark || bookmark.length > 120 || /[\x00-\x1f]/.test(bookmark))) {
+        throw Error('使用已保存会话模式时，请填写会话名称。');
+      }
+      let savedEntry = null;
+      await updateSshHistory(items => {
+        const existing = id ? items.find(x => x.id === id) : null;
+        const entry = {
+          id: existing ? existing.id : crypto.randomBytes(12).toString('hex'),
+          alias,
+          target,
+          port: portNum,
+          useYtmux,
+          cwd,
+          identityFile,
+          legacyScp,
+          mode,
+          bookmark
+        };
+        savedEntry = entry;
+        return [entry, ...items.filter(x => x.id !== entry.id)].slice(0, 30);
+      });
+      await saveConfig({ ...config, ssh: { alias, target, port: portNum, useYtmux, cwd, identityFile, legacyScp, mode, bookmark } }).catch(() => {});
+      const history = await readSshHistory();
+      res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ ok: true, site: savedEntry, history }));
       return;
     }
 
@@ -1219,6 +1292,73 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
+    if (req.method === 'GET' && url.pathname === '/api/fs/drives') {
+      const data = await listLocalDrives();
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify(data));
+      return;
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/fs/list') {
+      const data = await readJsonBody(req, 4096);
+      const listed = await listLocalDir(data.path || '');
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify(listed));
+      return;
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/fs/mkdir') {
+      const data = await readJsonBody(req, 4096);
+      const created = await createLocalDir(data.path || '', data.name || '');
+      res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ ok: true, ...created }));
+      return;
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/scp/browse-key') {
+      const result = await browseIdentityKey();
+      res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(result));
+      return;
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/scp/remote/list') {
+      const data = await readJsonBody(req, 8192);
+      const sshExe = await findSsh();
+      const listed = await listRemoteDir(sshExe, data, data.remotePath || '~', data.password || '');
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify(listed));
+      return;
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/scp/remote/mkdir') {
+      const data = await readJsonBody(req, 8192);
+      const sshExe = await findSsh();
+      await createRemoteDir(sshExe, data, data.parentPath || '~', data.name || '', data.password || '');
+      res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ ok: true }));
+      return;
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/scp/remote/preview') {
+      const data = await readJsonBody(req, 8192);
+      const sshExe = await findSsh();
+      const preview = await readRemotePreview(sshExe, data, data.filePath || '', data.password || '');
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify(preview));
+      return;
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/scp/transfer') {
+      const data = await readJsonBody(req, 262144);
+      const sshExe = await findSsh();
+      const scpExe = await findScp(sshExe);
+      const result = await transferScp({
+        scpExe,
+        site: data,
+        direction: data.direction,
+        localDir: data.localDir,
+        remoteDir: data.remoteDir,
+        items: data.items,
+        password: data.password || ''
+      });
+      res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(result));
+      return;
+    }
+
     if (req.method === 'POST' && url.pathname === '/api/ssh/open') {
       const data = await readJsonBody(req, 4096);
       const target = String(data.target || '').trim();
@@ -1226,13 +1366,15 @@ const server = http.createServer(async (req, res) => {
       const useYtmux = data.useYtmux !== false;
       const cwd = String(data.cwd || '').replace(/[\r\n\x00-\x1f\x7f]/g, '').trim();
       const alias = String(data.alias || '').replace(/[\r\n\x00-\x1f\x7f]/g, '').trim().slice(0, 40);
+      const identityFile = String(data.identityFile || '').replace(/[\r\n\x00-\x1f\x7f]/g, '').trim().slice(0, 260);
+      const legacyScp = Boolean(data.legacyScp);
       const mode = data.mode || 'direct';
       const bookmark = mode === 'bookmark' ? String(data.bookmark || '').trim() : '';
       const launchId = crypto.randomBytes(16).toString('hex');
       const launched = await launchSsh(target, portNum, useYtmux, cwd, mode, bookmark, launchId);
-      await saveConfig({ ...config, ssh: { alias, target: launched.target, port: launched.port, useYtmux, cwd, mode, bookmark } }).catch(() => {});
+      await saveConfig({ ...config, ssh: { alias, target: launched.target, port: launched.port, useYtmux, cwd, identityFile, legacyScp, mode, bookmark } }).catch(() => {});
       let historySaved = true;
-      try { await rememberSsh({ alias, target: launched.target, port: launched.port, useYtmux, cwd, mode, bookmark }); } catch { historySaved = false; }
+      try { await rememberSsh({ alias, target: launched.target, port: launched.port, useYtmux, cwd, identityFile, legacyScp, mode, bookmark }); } catch { historySaved = false; }
       res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ ok: true, historySaved, launchId, session: launched }));
       return;
     }

@@ -20,7 +20,7 @@ import (
 	"github.com/jchv/go-webview2/webviewloader"
 )
 
-//go:embed app.mjs session.mjs ssh-session.mjs telnet-session.mjs hints.mjs coordinator.mjs mcp.mjs interface.html
+//go:embed app.mjs session.mjs ssh-session.mjs telnet-session.mjs scp.mjs hints.mjs coordinator.mjs mcp.mjs interface.html
 var assets embed.FS
 
 func message(text string) {
@@ -151,7 +151,7 @@ func run() error {
 		return fmt.Errorf("无法读取 LOCALAPPDATA 环境变量。")
 	}
 
-	names := []string{"app.mjs", "session.mjs", "ssh-session.mjs", "telnet-session.mjs", "hints.mjs", "coordinator.mjs", "mcp.mjs", "interface.html"}
+	names := []string{"app.mjs", "session.mjs", "ssh-session.mjs", "telnet-session.mjs", "scp.mjs", "hints.mjs", "coordinator.mjs", "mcp.mjs", "interface.html"}
 	h := sha256.New()
 	for _, name := range names {
 		b, e := assets.ReadFile(name)
@@ -260,8 +260,27 @@ func run() error {
 	}
 	defer view.Destroy()
 
-	setWindowIcons(uintptr(view.Window()), resolveIconPath(local))
+	iconPath := resolveIconPath(local)
+	setWindowIcons(uintptr(view.Window()), iconPath)
 	view.SetSize(int(minW), int(minH), webview2.HintMin)
+
+	tray := newTrayController(uintptr(view.Window()), iconPath, true, func(targetView string) {
+		view.Dispatch(func() {
+			view.Eval(fmt.Sprintf("if(typeof switchView==='function')switchView(%q)", targetView))
+		})
+	})
+	defer tray.removeIcon()
+
+	_ = view.Bind("benchrelayHideToTray", func() {
+		view.Dispatch(func() { tray.hideToTray() })
+	})
+	_ = view.Bind("benchrelayQuitApp", func() {
+		view.Dispatch(func() { tray.quit() })
+	})
+	_ = view.Bind("benchrelaySetCloseToTray", func(enabled bool) {
+		tray.setCloseToTray(enabled)
+	})
+
 	view.Navigate(url)
 	view.Run()
 	return nil
@@ -276,6 +295,18 @@ func main() {
 		os.Exit(code)
 	}
 	enableDPIAwareness()
+	if os.Getenv("BENCHRELAY_ALLOW_MULTI") != "1" {
+		hMutex, alreadyRunning := checkSingleInstance()
+		if alreadyRunning {
+			if hMutex != 0 {
+				_ = syscall.CloseHandle(syscall.Handle(hMutex))
+			}
+			return
+		}
+		if hMutex != 0 {
+			defer syscall.CloseHandle(syscall.Handle(hMutex))
+		}
+	}
 	if e := run(); e != nil {
 		message(e.Error())
 	}

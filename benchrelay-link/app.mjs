@@ -1359,6 +1359,42 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
+    if (req.method === 'POST' && url.pathname === '/api/scp/upload-drop') {
+      const metaRaw = req.headers['x-benchrelay-meta'];
+      if (typeof metaRaw !== 'string' || !metaRaw) throw Error('Missing upload metadata.');
+      const meta = JSON.parse(decodeURIComponent(metaRaw));
+      const rawName = path.basename(String(meta.fileName || '')).replace(/[\x00-\x1f\\/:*?"<>|]/g, '_');
+      if (!rawName || rawName === '.' || rawName === '..') throw Error('无效的文件名。');
+      const chunks = [];
+      let totalBytes = 0;
+      const maxUploadBytes = 128 * 1024 * 1024;
+      for await (const chunk of req) {
+        totalBytes += chunk.length;
+        if (totalBytes > maxUploadBytes) throw Error('单次拖拽文件超过 128 MB 上限，请在左栏选择盘符路径直接通过 SCP 上传大文件。');
+        chunks.push(chunk);
+      }
+      const stageDir = path.join(configDir, 'drop-stage', crypto.randomBytes(8).toString('hex'));
+      await fs.mkdir(stageDir, { recursive: true });
+      const stagedFile = path.join(stageDir, rawName);
+      try {
+        await fs.writeFile(stagedFile, Buffer.concat(chunks), { mode: 0o600 });
+        const sshExe = await findSsh();
+        const scpExe = await findScp(sshExe);
+        const result = await transferScp({
+          scpExe,
+          site: meta,
+          direction: 'upload',
+          remoteDir: meta.remoteDir || '/tmp',
+          items: [{ path: stagedFile, kind: 'file' }],
+          password: meta.password || ''
+        });
+        res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ ...result, fileName: rawName, bytes: totalBytes }));
+      } finally {
+        await fs.rm(stageDir, { recursive: true, force: true }).catch(() => {});
+      }
+      return;
+    }
+
     if (req.method === 'POST' && url.pathname === '/api/ssh/open') {
       const data = await readJsonBody(req, 4096);
       const target = String(data.target || '').trim();

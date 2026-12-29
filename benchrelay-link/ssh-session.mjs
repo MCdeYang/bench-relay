@@ -72,7 +72,16 @@ const hints = createHintEngine({
 await hints.init();
 
 function buildSshArgs() {
-  return ['-tt', '-p', String(sshPort), target];
+  return [
+    '-tt',
+    '-p', String(sshPort),
+    '-o', 'StrictHostKeyChecking=no',
+    '-o', 'UserKnownHostsFile=/dev/null',
+    '-o', 'HostKeyAlgorithms=+ssh-rsa',
+    '-o', 'PubkeyAcceptedAlgorithms=+ssh-rsa',
+    '-o', 'KexAlgorithms=+diffie-hellman-group14-sha1,diffie-hellman-group1-sha1',
+    target
+  ];
 }
 
 function buildAutoInitCommand() {

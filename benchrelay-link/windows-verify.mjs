@@ -716,7 +716,8 @@ func main() {
   // Part 2b: Verify tray preference, editable SSH/SCP target sites, circular orbs & WinSCP dual-pane SCP E2E
   const headers2 = { 'X-BenchRelay-Token': token2, 'Content-Type': 'application/json' };
   assert(html2.includes('view-overview') && html2.includes('orb-ssh') && html2.includes('orb-serial') && html2.includes('orb-telnet'), 'UI includes overview circular orb showcase');
-  assert(html2.includes('hide-to-tray-btn') && html2.includes('view-ssh') && html2.includes('scp-upload-btn'), 'UI includes tray button and WinSCP dual-pane controls');
+  assert(!html2.includes('@keyframes orbPulse') && !html2.includes('@keyframes orbBreathe'), 'no flashing orb keyframes');
+  assert(html2.includes('hide-to-tray-btn') && html2.includes('view-ssh') && html2.includes('scp-upload-btn') && html2.includes('runScpUploadOsFiles'), 'UI includes tray button and WinSCP dual-pane + drag-drop controls');
 
   // Verify closeToTray preference persistence
   const trayPrefRes = await (await fetch(new URL('/api/preference', url2), {
@@ -793,7 +794,7 @@ func main() {
   assert.equal(listLocalRes.items[0].kind, 'dir');
   assert(listLocalRes.items.some(x => x.name === 'firmware.bin' && x.size === 25), 'lists uploaded sample file');
 
-  // Mock OpenSSH ssh.exe & scp.exe (simulating Dropbear OpenSSH 9+ -O auto-fallback)
+  // Verify mock ssh.exe receives OpenWrt Dropbear rsa hostkey + KEX options
   await fs.writeFile(path.join(mockSrc, 'mock_openssh.go'), `package main
 import (
   "fmt"
@@ -802,6 +803,10 @@ import (
 )
 func main() {
   args := strings.Join(os.Args[1:], " ")
+  if !strings.Contains(args, "HostKeyAlgorithms=+ssh-rsa") || !strings.Contains(args, "StrictHostKeyChecking=no") {
+    fmt.Fprintln(os.Stderr, "missing ssh-rsa compatibility options")
+    os.Exit(2)
+  }
   if strings.Contains(args, "mkdir -p") {
     os.Exit(0)
   }

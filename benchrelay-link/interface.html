@@ -1095,17 +1095,6 @@ details summary {
   to { transform: rotate(360deg); }
 }
 
-@keyframes orbPulse {
-  0% { transform: scale(0.96); opacity: 0.65; }
-  70% { transform: scale(1.16); opacity: 0; }
-  100% { transform: scale(1.16); opacity: 0; }
-}
-
-@keyframes orbBreathe {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(92, 198, 252, 0.14), var(--surface-shadow); }
-  50% { box-shadow: 0 0 0 6px rgba(92, 198, 252, 0.05), var(--surface-shadow); }
-}
-
 .overview-stage {
   max-width: 980px;
   margin: 0 auto;
@@ -1246,13 +1235,13 @@ details summary {
 .orb-wrap[data-proto="serial"] { --orb-color: #10b981; }
 .orb-wrap[data-proto="telnet"] { --orb-color: #8b5cf6; }
 
-.orb-wrap[data-state="idle"] .orb-btn {
-  animation: orbBreathe 3.4s ease-in-out infinite;
+.orb-wrap[data-state="idle"] .orb-spinner-ring {
+  opacity: 0.18;
 }
 
 .orb-wrap[data-state="busy"] .orb-spinner-ring {
-  opacity: 1;
-  animation: orbSpin 1.1s linear infinite;
+  opacity: 0.95;
+  animation: orbSpin 1.35s linear infinite;
 }
 .orb-wrap[data-state="busy"] .orb-btn {
   border-color: var(--orb-color, var(--accent));
@@ -1264,14 +1253,11 @@ details summary {
 .orb-wrap[data-state="connected"] .orb-btn {
   border-color: var(--ok);
   background: radial-gradient(circle at 35% 25%, var(--ok-bg), var(--tonal-1) 78%);
-  box-shadow: 0 0 0 4px var(--ok-bg), var(--surface-shadow);
+  box-shadow: 0 0 0 3px var(--ok-bg), var(--surface-shadow);
 }
 .orb-wrap[data-state="connected"] .orb-spinner-ring {
-  opacity: 0.72;
-  animation: orbSpin 9s linear infinite;
-}
-.orb-wrap[data-state="connected"] .orb-pulse-ring {
-  animation: orbPulse 2.4s cubic-bezier(0.2, 0.8, 0.4, 1) infinite;
+  opacity: 0.45;
+  animation: orbSpin 14s linear infinite;
 }
 
 .orb-wrap[data-state="readwrite"] {
@@ -1280,14 +1266,11 @@ details summary {
 .orb-wrap[data-state="readwrite"] .orb-btn {
   border-color: var(--warn);
   background: radial-gradient(circle at 35% 25%, var(--warn-bg), var(--tonal-1) 78%);
-  box-shadow: 0 0 0 4px var(--warn-bg), var(--surface-shadow);
+  box-shadow: 0 0 0 3px var(--warn-bg), var(--surface-shadow);
 }
 .orb-wrap[data-state="readwrite"] .orb-spinner-ring {
-  opacity: 0.82;
-  animation: orbSpin 5.5s linear infinite;
-}
-.orb-wrap[data-state="readwrite"] .orb-pulse-ring {
-  animation: orbPulse 1.9s cubic-bezier(0.2, 0.8, 0.4, 1) infinite;
+  opacity: 0.52;
+  animation: orbSpin 10s linear infinite;
 }
 
 .orb-sub {
@@ -1337,39 +1320,50 @@ details summary {
 
 /* WinSCP Dual-Pane SCP Workspace */
 .scp-wide-col {
+  width: 100%;
   max-width: 720px;
-  transition: max-width 0.25s var(--ease-out);
-}
-.scp-wide-col.scp-expanded {
-  max-width: 1180px;
   margin: 0 auto;
   display: grid;
   gap: 12px;
+  transition: max-width 0.22s var(--ease-out);
+}
+.scp-wide-col.scp-expanded {
+  max-width: 1340px;
 }
 
 .scp-site-toolbar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
 }
 
 .scp-panes {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 92px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) 84px minmax(0, 1fr);
   gap: 10px;
   align-items: stretch;
 }
 
 .scp-pane {
+  position: relative;
   background: var(--tonal-1);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   display: flex;
   flex-direction: column;
-  min-height: 360px;
-  max-height: 460px;
+  min-height: 380px;
+  max-height: 480px;
   overflow: hidden;
+  transition: border-color 0.16s, box-shadow 0.16s;
+}
+.scp-pane.drop-over {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 2px var(--accent-soft), 0 0 0 2px var(--accent-soft);
+}
+.scp-file-row.drop-row-over {
+  background: var(--accent-soft);
+  outline: 1px dashed var(--accent);
 }
 
 .scp-pane-head {
@@ -1377,7 +1371,7 @@ details summary {
   border-bottom: 1px solid var(--border);
   background: var(--tonal-2);
   display: grid;
-  gap: 6px;
+  gap: 7px;
 }
 
 .scp-pane-title-row {
@@ -1385,27 +1379,61 @@ details summary {
   align-items: center;
   justify-content: space-between;
   gap: 6px;
+  min-height: 26px;
 }
 
 .scp-pane-title-row strong {
   font-size: 12.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .scp-path-row {
   display: flex;
   gap: 5px;
   align-items: center;
+  flex-wrap: nowrap;
 }
 
-.scp-path-row input, .scp-path-row select {
-  padding: 5px 8px;
+.scp-path-row input {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px;
   font-size: 11.5px;
+}
+
+.scp-path-row button {
+  height: 28px;
+  padding: 0 9px;
+  font-size: 11.5px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .scp-quick-chips {
   display: flex;
+  align-items: center;
   gap: 4px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  flex-shrink: 0;
+}
+
+.scp-quick-chips button {
+  height: 24px;
+  padding: 0 8px;
+  font-size: 11px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.scp-drive-sel {
+  width: 96px;
+  height: 24px;
+  padding: 0 6px;
+  font-size: 11px;
+  flex-shrink: 0;
 }
 
 .scp-file-list {
@@ -1950,12 +1978,12 @@ details summary {
             </div>
 
             <div class="scp-site-toolbar">
-              <select id="scp-site-select" style="flex:1;min-width:220px" title="选择已保存的 SSH / SCP 目标站点"></select>
-              <input id="scp-session-password" type="password" placeholder="可选：临时认证密码（仅当前会话内存有效）" style="width:240px">
-              <button type="button" id="site-new-btn" class="sm">+ 新建站点</button>
-              <button type="button" id="site-edit-btn" class="sm">编辑站点</button>
-              <button type="button" id="site-delete-btn" class="sm danger">删除</button>
-              <span id="ssh-state-tag" class="tag">检测中</span>
+              <select id="scp-site-select" style="flex:1;min-width:200px" title="选择已保存的目标站点（开发板 / 主机）"></select>
+              <input id="scp-session-password" type="password" placeholder="登录密码（有公钥可留空）" style="width:185px">
+              <button type="button" id="site-new-btn" class="sm" style="white-space:nowrap">+ 新建</button>
+              <button type="button" id="site-edit-btn" class="sm" style="white-space:nowrap">编辑</button>
+              <button type="button" id="site-delete-btn" class="sm danger" style="white-space:nowrap">删除</button>
+              <span id="ssh-state-tag" class="tag" style="white-space:nowrap">检测中</span>
             </div>
 
             <div id="site-editor-card" class="subpanel" hidden>
@@ -1963,12 +1991,12 @@ details summary {
                 <strong id="site-editor-title" style="font-size:13px">新建 / 编辑目标站点</strong>
               </div>
               <div class="fields-2 field">
-                <div><label for="site-alias">站点备注名称</label><input id="site-alias" maxlength="40" placeholder="例如 3.16 OpenWrt 构建机"></div>
-                <div><label for="site-target">目标主机 <span class="label-hint">user@host</span></label><input id="site-target" class="mono" placeholder="yangyi@192.168.3.16"></div>
+                <div><label for="site-alias">站点备注名称</label><input id="site-alias" maxlength="40" placeholder="例如 30.1 开发板"></div>
+                <div><label for="site-target">目标站点 <span class="label-hint">user@host</span></label><input id="site-target" class="mono" placeholder="root@192.168.30.1"></div>
               </div>
               <div class="fields-2 field">
                 <div><label for="site-port">SSH / SCP 端口</label><input id="site-port" type="number" min="1" max="65535" value="22" class="mono"></div>
-                <div><label for="site-cwd">默认远端目录 <span class="label-hint">SSH 与 SCP 起始路径</span></label><input id="site-cwd" class="mono" placeholder="/home2/yangyi 或 ~"></div>
+                <div><label for="site-cwd">默认远端目录 <span class="label-hint">SSH 与 SCP 起始路径</span></label><input id="site-cwd" class="mono" placeholder="/tmp 或 ~"></div>
               </div>
               <div class="field">
                 <label for="site-identity">SSH 私钥文件路径 <span class="label-hint">可选，留空自动使用系统密钥/Agent</span></label>
@@ -2110,19 +2138,20 @@ details summary {
             <div class="card">
               <div class="scp-panes">
                 <!-- Left Pane: Local Windows Drives & Files -->
-                <div class="scp-pane">
+                <div id="scp-local-pane" class="scp-pane">
                   <div class="scp-pane-head">
                     <div class="scp-pane-title-row">
-                      <strong>本地电脑文件（任意盘符）</strong>
+                      <div style="display:flex;align-items:center;gap:6px;min-width:0">
+                        <strong>本地文件</strong>
+                        <select id="scp-drive-select" class="scp-drive-sel" title="切换 Windows 盘符"></select>
+                      </div>
                       <div class="scp-quick-chips" id="scp-quick-drives"></div>
                     </div>
                     <div class="scp-path-row">
-                      <select id="scp-drive-select" style="width:110px" title="切换 Windows 盘符"></select>
-                      <input id="scp-local-path" class="mono" style="flex:1" placeholder="C:\">
-                      <button type="button" id="scp-local-go" class="sm">转到</button>
-                      <button type="button" id="scp-local-up" class="sm" title="返回上级目录">..</button>
-                      <button type="button" id="scp-local-refresh" class="sm">刷新</button>
-                      <button type="button" id="scp-local-mkdir" class="sm" title="新建本地文件夹">+目录</button>
+                      <input id="scp-local-path" class="mono" placeholder="输入本地路径后按 Enter，如 D:\firmware">
+                      <button type="button" id="scp-local-up" title="返回上级目录">上级</button>
+                      <button type="button" id="scp-local-refresh" title="刷新当前目录">刷新</button>
+                      <button type="button" id="scp-local-mkdir" title="新建本地目录">+目录</button>
                     </div>
                   </div>
                   <div id="scp-local-list" class="scp-file-list">
@@ -2136,38 +2165,37 @@ details summary {
 
                 <!-- Middle WinSCP Action Column -->
                 <div class="scp-mid-actions">
-                  <button type="button" id="scp-upload-btn" class="primary" title="通过 SCP 上传选中的本地文件或文件夹到远端当前目录">
+                  <button type="button" id="scp-upload-btn" class="primary" title="通过 SCP 上传选中文件或直接拖拽到右侧目标板">
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
-                    <span>SCP 上传</span>
+                    <span>上传</span>
                   </button>
-                  <button type="button" id="scp-download-btn" title="通过 SCP 下载选中的远端文件或文件夹到本地当前目录">
+                  <button type="button" id="scp-download-btn" title="通过 SCP 下载选中远端文件到本地目录">
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 12H5m6-6-6 6 6 6"/></svg>
-                    <span>SCP 下载</span>
+                    <span>下载</span>
                   </button>
-                  <button type="button" id="scp-preview-btn" title="查看当前选中的远端文本文件内容">
+                  <button type="button" id="scp-preview-btn" title="查看当前选中的远端文件内容">
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7Z"/><circle cx="12" cy="12" r="3"/></svg>
-                    <span>查看远端</span>
+                    <span>查看</span>
                   </button>
                   <span id="scp-status-tag" class="tag" style="justify-content:center">待连接</span>
                 </div>
 
-                <!-- Right Pane: Remote Site Files -->
-                <div class="scp-pane">
+                <!-- Right Pane: Remote Board / Site Files -->
+                <div id="scp-remote-pane" class="scp-pane">
                   <div class="scp-pane-head">
                     <div class="scp-pane-title-row">
-                      <strong id="scp-remote-title">目标站点文件（远端）</strong>
-                      <span id="scp-remote-proto-tag" class="tag">SSH / SCP</span>
+                      <strong id="scp-remote-title">目标板 / 远端文件</strong>
+                      <span id="scp-remote-proto-tag" class="tag">SCP · 可拖放上传</span>
                     </div>
                     <div class="scp-path-row">
-                      <input id="scp-remote-path" class="mono" style="flex:1" value="~" placeholder="~ 或 /home2/yangyi">
-                      <button type="button" id="scp-remote-connect" class="sm primary">连接查看</button>
-                      <button type="button" id="scp-remote-home" class="sm" title="回到远端主目录 ~">~</button>
-                      <button type="button" id="scp-remote-up" class="sm" title="返回上级目录">..</button>
-                      <button type="button" id="scp-remote-mkdir" class="sm" title="新建远端目录">+目录</button>
+                      <input id="scp-remote-path" class="mono" value="/tmp" placeholder="输入远端目录按 Enter，如 /tmp 或 /etc/config">
+                      <button type="button" id="scp-remote-connect" class="primary">连接</button>
+                      <button type="button" id="scp-remote-up" title="返回上级目录">上级</button>
+                      <button type="button" id="scp-remote-mkdir" title="新建远端目录">+目录</button>
                     </div>
                   </div>
                   <div id="scp-remote-list" class="scp-file-list">
-                    <div class="empty-state" style="margin:14px">选择或编辑上方目标站点后，点击「连接查看」列出远端文件；双击文件夹可进入，选中本地文件后点击「SCP 上传」直接拷贝。</div>
+                    <div class="empty-state" style="margin:14px">选择上方开发板站点（如 root@192.168.30.1）后点击「连接」查看远端文件；也可直接从左栏或 Windows 桌面拖拽文件到此框通过 SCP 上传。</div>
                   </div>
                   <div class="scp-pane-foot">
                     <span id="scp-remote-summary">未连接 · 已选 0 项</span>
@@ -3079,13 +3107,18 @@ function syncTelnetFields(tn) {
 
 let latestSessionsCache = { sessions: [], sshSessions: [], telnetSessions: [] };
 
+const lastOrbStateMap = Object.create(null);
+
 function updateOrbVisual(wrapId, stateTextId, state, labelText) {
+  const key = state + '|' + labelText;
+  if (lastOrbStateMap[wrapId] === key) return;
+  lastOrbStateMap[wrapId] = key;
   const wrap = document.getElementById(wrapId);
   const txt = document.getElementById(stateTextId);
   if (wrap && typeof wrap.setAttribute === 'function') {
-    wrap.setAttribute('data-state', state);
+    if (wrap.getAttribute?.('data-state') !== state) wrap.setAttribute('data-state', state);
   }
-  if (txt) txt.textContent = labelText;
+  if (txt && txt.textContent !== labelText) txt.textContent = labelText;
 }
 
 function updateAllOrbs() {
@@ -4408,7 +4441,7 @@ if (siteModeEl) {
 }
 
 bindBtn('site-new-btn', () => {
-  openSiteEditor({ target: '', port: 22, cwd: '~', useYtmux: true, mode: 'direct' }, true);
+  openSiteEditor({ alias: '30.1 开发板', target: 'root@192.168.30.1', port: 22, cwd: '/tmp', useYtmux: false, legacyScp: true, mode: 'direct' }, true);
 });
 bindBtn('site-edit-btn', () => {
   const selId = document.getElementById('scp-site-select')?.value;
@@ -4505,26 +4538,119 @@ function appendScpLog(text, kind = '') {
   }
 }
 
-function renderFileList(containerId, summaryId, state, onEnterDir, onPreviewFile) {
+async function runScpUploadItems(items, targetRemoteDir) {
+  const site = getActiveScpSiteSpec();
+  const remoteDir = targetRemoteDir || document.getElementById('scp-remote-path')?.value.trim() || scpRemoteState.path || '/tmp';
+  if (!site.target) return message('请先选择或编辑目标板站点（如 root@192.168.30.1）。', true);
+  if (!items || !items.length) return message('请先选择或拖入要上传的文件。', true);
+  const btn = document.getElementById('scp-upload-btn');
+  const tag = document.getElementById('scp-status-tag');
+  if (btn) btn.disabled = true;
+  if (tag) { tag.textContent = '上传中…'; tag.className = 'tag warn'; }
+  appendScpLog('开始 SCP 上传 ' + items.length + ' 项 -> ' + site.target + ':' + remoteDir);
+  try {
+    const res = await api('/api/scp/transfer', 'POST', { ...site, direction: 'upload', remoteDir, items });
+    if (tag) { tag.textContent = res.usedLegacyScp ? '完成 (-O)' : '传输完成'; tag.className = 'tag ok'; }
+    appendScpLog('SCP 上传成功 (' + res.count + ' 项，耗时 ' + res.durationMs + 'ms' + (res.usedLegacyScp ? '，已兼容 -O' : '') + ')', 'ok');
+    message('SCP 上传完成：' + res.count + ' 项 -> ' + site.target + ':' + remoteDir);
+    await loadRemoteDirectory(remoteDir);
+  } catch (e) {
+    if (tag) { tag.textContent = '传输失败'; tag.className = 'tag err'; }
+    appendScpLog('SCP 上传失败: ' + e.message, 'err');
+    message(e.message, true);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function runScpDownloadItems(items, targetLocalDir) {
+  const site = getActiveScpSiteSpec();
+  const localDir = targetLocalDir || scpLocalState.path || document.getElementById('scp-local-path')?.value.trim();
+  if (!site.target) return message('请先选择或编辑目标板站点。', true);
+  if (!localDir) return message('请先打开目标本地目录。', true);
+  if (!items || !items.length) return message('请先选择或拖入要下载的远端文件。', true);
+  const btn = document.getElementById('scp-download-btn');
+  const tag = document.getElementById('scp-status-tag');
+  if (btn) btn.disabled = true;
+  if (tag) { tag.textContent = '下载中…'; tag.className = 'tag warn'; }
+  appendScpLog('开始 SCP 下载 ' + items.length + ' 项 -> ' + localDir);
+  try {
+    const res = await api('/api/scp/transfer', 'POST', { ...site, direction: 'download', localDir, items });
+    if (tag) { tag.textContent = res.usedLegacyScp ? '完成 (-O)' : '传输完成'; tag.className = 'tag ok'; }
+    appendScpLog('SCP 下载成功 (' + res.count + ' 项，耗时 ' + res.durationMs + 'ms)', 'ok');
+    message('SCP 下载完成 -> ' + localDir);
+    await loadLocalDirectory(localDir);
+  } catch (e) {
+    if (tag) { tag.textContent = '传输失败'; tag.className = 'tag err'; }
+    appendScpLog('SCP 下载失败: ' + e.message, 'err');
+    message(e.message, true);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function runScpUploadOsFiles(fileList, targetRemoteDir) {
+  const site = getActiveScpSiteSpec();
+  const remoteDir = targetRemoteDir || document.getElementById('scp-remote-path')?.value.trim() || scpRemoteState.path || '/tmp';
+  if (!site.target) return message('请先选择或编辑目标板站点（如 root@192.168.30.1）。', true);
+  const files = [...(fileList || [])];
+  if (!files.length) return;
+  const tag = document.getElementById('scp-status-tag');
+  if (tag) { tag.textContent = '拖拽上传中…'; tag.className = 'tag warn'; }
+  let uploaded = 0;
+  try {
+    for (const file of files) {
+      if (!file || typeof file.arrayBuffer !== 'function') continue;
+      appendScpLog('拖拽 SCP 上传 ' + file.name + ' (' + formatFileSize(file.size, 'file') + ') -> ' + site.target + ':' + remoteDir);
+      const buf = await file.arrayBuffer();
+      const meta = encodeURIComponent(JSON.stringify({ ...site, fileName: file.name, remoteDir }));
+      const resp = await fetch('/api/scp/upload-drop', {
+        method: 'POST',
+        headers: { 'X-BenchRelay-Token': token, 'X-BenchRelay-Meta': meta },
+        body: buf
+      });
+      const text = await resp.text();
+      let data = {};
+      try { data = text ? JSON.parse(text) : {}; } catch {}
+      if (!resp.ok) throw Error(data.error || ('上传失败 (' + resp.status + ')'));
+      uploaded++;
+      appendScpLog('拖拽上传完成: ' + file.name + ' (' + data.durationMs + 'ms)', 'ok');
+    }
+    if (uploaded > 0) {
+      if (tag) { tag.textContent = '拖拽完成'; tag.className = 'tag ok'; }
+      message('拖拽上传完成：' + uploaded + ' 个文件 -> ' + site.target + ':' + remoteDir);
+      await loadRemoteDirectory(remoteDir);
+    }
+  } catch (e) {
+    if (tag) { tag.textContent = '上传失败'; tag.className = 'tag err'; }
+    appendScpLog('拖拽上传失败: ' + e.message, 'err');
+    message(e.message, true);
+  }
+}
+
+let activeScpDragPayload = null;
+
+function renderFileList(containerId, summaryId, state, side, onEnterDir, onPreviewFile) {
   const box = document.getElementById(containerId);
   const sum = document.getElementById(summaryId);
   if (!box) return;
   box.replaceChildren();
   const header = document.createElement('div');
   header.className = 'scp-file-row header-row';
-  header.innerHTML = '<span></span><span>名称</span><span class="scp-file-size">大小</span><span class="scp-file-date">修改时间/权限</span>';
+  header.innerHTML = '<span></span><span>名称</span><span class="scp-file-size">大小</span><span class="scp-file-date">时间/权限</span>';
   box.append(header);
 
   if (!state.items.length) {
     const empty = document.createElement('div');
     empty.className = 'empty-state';
     empty.style.margin = '12px';
-    empty.textContent = '该目录为空。';
+    empty.textContent = '该目录为空（可直接拖拽文件到此区域）。';
     box.append(empty);
   } else {
     for (const item of state.items) {
       const row = document.createElement('div');
       row.className = 'scp-file-row' + (state.selected.has(item.path) ? ' selected' : '');
+      row.draggable = true;
 
       const cb = document.createElement('input');
       cb.type = 'checkbox';
@@ -4572,6 +4698,49 @@ function renderFileList(containerId, summaryId, state, onEnterDir, onPreviewFile
         else if (onPreviewFile) onPreviewFile(item.path);
       };
 
+      row.ondragstart = e => {
+        const dragItems = state.selected.has(item.path)
+          ? [...state.selected].map(p => state.items.find(x => x.path === p) || { path: p, kind: 'file' })
+          : [{ path: item.path, kind: item.kind }];
+        activeScpDragPayload = { side, items: dragItems };
+        if (e.dataTransfer) {
+          e.dataTransfer.effectAllowed = 'copy';
+          e.dataTransfer.setData('text/plain', item.name);
+        }
+      };
+      row.ondragend = () => { activeScpDragPayload = null; };
+
+      // Dropping directly onto a destination folder uploads/downloads into that folder
+      if (item.kind === 'dir' || item.kind === 'link') {
+        row.ondragover = e => {
+          const isExternalDrop = side === 'remote' && e.dataTransfer?.types?.includes?.('Files');
+          const isCrossPane = activeScpDragPayload && activeScpDragPayload.side !== side;
+          if (!isExternalDrop && !isCrossPane) return;
+          e.preventDefault();
+          e.stopPropagation();
+          row.classList.add('drop-row-over');
+        };
+        row.ondragleave = () => row.classList.remove('drop-row-over');
+        row.ondrop = e => {
+          row.classList.remove('drop-row-over');
+          const isExternalDrop = side === 'remote' && e.dataTransfer?.files?.length && !activeScpDragPayload;
+          const isCrossPane = activeScpDragPayload && activeScpDragPayload.side !== side;
+          if (!isExternalDrop && !isCrossPane) return;
+          e.preventDefault();
+          e.stopPropagation();
+          if (side === 'remote') {
+            if (isExternalDrop) return runScpUploadOsFiles(e.dataTransfer.files, item.path);
+            const payload = activeScpDragPayload;
+            activeScpDragPayload = null;
+            return runScpUploadItems(payload.items, item.path);
+          } else if (isCrossPane) {
+            const payload = activeScpDragPayload;
+            activeScpDragPayload = null;
+            return runScpDownloadItems(payload.items, item.path);
+          }
+        };
+      }
+
       row.append(cb, nameEl, szEl, dtEl);
       box.append(row);
     }
@@ -4583,6 +4752,41 @@ function renderFileList(containerId, summaryId, state, onEnterDir, onPreviewFile
   updatePaneSummary();
 }
 
+function setupPaneDropZone(paneId, targetSide) {
+  const pane = document.getElementById(paneId);
+  if (!pane) return;
+  pane.ondragover = e => {
+    const isExternal = targetSide === 'remote' && e.dataTransfer?.types?.includes?.('Files');
+    const isCross = activeScpDragPayload && activeScpDragPayload.side !== targetSide;
+    if (!isExternal && !isCross) return;
+    e.preventDefault();
+    pane.classList.add('drop-over');
+  };
+  pane.ondragleave = e => {
+    if (e.relatedTarget && pane.contains?.(e.relatedTarget)) return;
+    pane.classList.remove('drop-over');
+  };
+  pane.ondrop = e => {
+    pane.classList.remove('drop-over');
+    const isExternal = targetSide === 'remote' && e.dataTransfer?.files?.length && !activeScpDragPayload;
+    const isCross = activeScpDragPayload && activeScpDragPayload.side !== targetSide;
+    if (!isExternal && !isCross) return;
+    e.preventDefault();
+    if (targetSide === 'remote') {
+      if (isExternal) return runScpUploadOsFiles(e.dataTransfer.files);
+      const payload = activeScpDragPayload;
+      activeScpDragPayload = null;
+      return runScpUploadItems(payload.items);
+    } else if (isCross) {
+      const payload = activeScpDragPayload;
+      activeScpDragPayload = null;
+      return runScpDownloadItems(payload.items);
+    }
+  };
+}
+setupPaneDropZone('scp-local-pane', 'local');
+setupPaneDropZone('scp-remote-pane', 'remote');
+
 async function loadLocalDrivesAndInit() {
   const data = await api('/api/fs/drives');
   const sel = document.getElementById('scp-drive-select');
@@ -4590,17 +4794,18 @@ async function loadLocalDrivesAndInit() {
   if (sel && sel.replaceChildren && sel.add) {
     sel.replaceChildren();
     for (const d of (data.drives || [])) {
-      sel.add(new Option(d.path + (d.label ? ' (' + d.label + ')' : ''), d.path));
+      sel.add(new Option(d.path + (d.label ? ' ' + d.label : ''), d.path));
     }
     sel.onchange = () => { if (sel.value) loadLocalDirectory(sel.value); };
   }
   if (chips && chips.replaceChildren) {
     chips.replaceChildren();
-    for (const q of (data.quickPaths || [])) {
+    const shortLabels = { '用户主目录': '主页', '桌面': '桌面', '下载': '下载', '文档': '文档' };
+    for (const q of (data.quickPaths || []).slice(0, 3)) {
       const b = document.createElement('button');
       b.type = 'button';
-      b.className = 'sm';
-      b.textContent = q.label;
+      b.textContent = shortLabels[q.label] || q.label;
+      b.title = q.path;
       b.onclick = () => loadLocalDirectory(q.path);
       chips.append(b);
     }
@@ -4621,7 +4826,7 @@ async function loadLocalDirectory(targetPath) {
         if (opt.value.toUpperCase() === res.root.toUpperCase()) { drvSel.value = opt.value; break; }
       }
     }
-    renderFileList('scp-local-list', 'scp-local-summary', scpLocalState, loadLocalDirectory, null);
+    renderFileList('scp-local-list', 'scp-local-summary', scpLocalState, 'local', loadLocalDirectory, null);
   } catch (e) {
     message(e.message, true);
   }
@@ -4644,7 +4849,7 @@ async function loadRemoteDirectory(remotePath) {
     const titleEl = document.getElementById('scp-remote-title');
     if (titleEl) titleEl.textContent = '远端站点：' + site.target + ':' + site.port;
     if (tag) { tag.textContent = '已连接'; tag.className = 'tag ok'; }
-    renderFileList('scp-remote-list', 'scp-remote-summary', scpRemoteState, loadRemoteDirectory, previewRemoteFile);
+    renderFileList('scp-remote-list', 'scp-remote-summary', scpRemoteState, 'remote', loadRemoteDirectory, previewRemoteFile);
     appendScpLog('已刷新远端目录: ' + site.target + ':' + res.path + ' (' + res.items.length + ' 项)', 'ok');
   } catch (e) {
     if (tag) { tag.textContent = '连接失败'; tag.className = 'tag err'; }
@@ -4682,12 +4887,11 @@ bindBtn('remote-preview-close', () => {
   if (modal) modal.hidden = true;
 });
 
-bindBtn('scp-local-go', () => loadLocalDirectory(document.getElementById('scp-local-path')?.value || ''));
-bindBtn('scp-local-refresh', () => loadLocalDirectory(scpLocalState.path || document.getElementById('scp-local-path')?.value || ''));
+bindBtn('scp-local-refresh', () => loadLocalDirectory(document.getElementById('scp-local-path')?.value || scpLocalState.path || ''));
 bindBtn('scp-local-up', () => { if (scpLocalState.parent) loadLocalDirectory(scpLocalState.parent); });
 bindBtn('scp-local-clear-sel', () => {
   scpLocalState.selected.clear();
-  renderFileList('scp-local-list', 'scp-local-summary', scpLocalState, loadLocalDirectory, null);
+  renderFileList('scp-local-list', 'scp-local-summary', scpLocalState, 'local', loadLocalDirectory, null);
 });
 bindBtn('scp-local-mkdir', async () => {
   if (!scpLocalState.path) return;
@@ -4702,15 +4906,14 @@ bindBtn('scp-local-mkdir', async () => {
 });
 
 bindBtn('scp-remote-connect', () => loadRemoteDirectory());
-bindBtn('scp-remote-home', () => loadRemoteDirectory('~'));
 bindBtn('scp-remote-up', () => { if (scpRemoteState.parent) loadRemoteDirectory(scpRemoteState.parent); });
 bindBtn('scp-remote-clear-sel', () => {
   scpRemoteState.selected.clear();
-  renderFileList('scp-remote-list', 'scp-remote-summary', scpRemoteState, loadRemoteDirectory, previewRemoteFile);
+  renderFileList('scp-remote-list', 'scp-remote-summary', scpRemoteState, 'remote', loadRemoteDirectory, previewRemoteFile);
 });
 bindBtn('scp-remote-mkdir', async () => {
   const site = getActiveScpSiteSpec();
-  const base = document.getElementById('scp-remote-path')?.value.trim() || scpRemoteState.path || '~';
+  const base = document.getElementById('scp-remote-path')?.value.trim() || scpRemoteState.path || '/tmp';
   if (!site.target) return message('请先选择或编辑目标站点。', true);
   const name = typeof prompt === 'function' ? prompt('在远端 [' + base + '] 下新建目录名称：') : '';
   if (!name || !name.trim()) return;
@@ -4728,59 +4931,16 @@ bindBtn('scp-preview-btn', () => {
   previewRemoteFile(first);
 });
 
-bindBtn('scp-upload-btn', async () => {
-  const site = getActiveScpSiteSpec();
-  const remoteDir = document.getElementById('scp-remote-path')?.value.trim() || scpRemoteState.path || '~';
+bindBtn('scp-upload-btn', () => {
   const selectedPaths = [...scpLocalState.selected];
-  if (!site.target) return message('请先选择或编辑 SCP 目标站点。', true);
-  if (!selectedPaths.length) return message('请在左侧本地文件列表中勾选要上传的文件或文件夹。', true);
   const items = selectedPaths.map(p => scpLocalState.items.find(x => x.path === p) || { path: p, kind: 'file' });
-  const btn = document.getElementById('scp-upload-btn');
-  const tag = document.getElementById('scp-status-tag');
-  if (btn) btn.disabled = true;
-  if (tag) { tag.textContent = 'SCP 上传中…'; tag.className = 'tag warn'; }
-  appendScpLog('开始 SCP 上传 ' + items.length + ' 项 -> ' + site.target + ':' + remoteDir);
-  try {
-    const res = await api('/api/scp/transfer', 'POST', { ...site, direction: 'upload', remoteDir, items });
-    if (tag) { tag.textContent = res.usedLegacyScp ? '完成 (SCP -O)' : '传输完成'; tag.className = 'tag ok'; }
-    appendScpLog('SCP 上传成功 (' + res.count + ' 项，耗时 ' + res.durationMs + 'ms' + (res.usedLegacyScp ? '，已自动兼容 -O' : '') + ')', 'ok');
-    message('SCP 上传完成：' + res.count + ' 项已拷贝到 ' + site.target + ':' + remoteDir);
-    await loadRemoteDirectory(remoteDir);
-  } catch (e) {
-    if (tag) { tag.textContent = '传输失败'; tag.className = 'tag err'; }
-    appendScpLog('SCP 上传失败: ' + e.message, 'err');
-    message(e.message, true);
-  } finally {
-    if (btn) btn.disabled = false;
-  }
+  runScpUploadItems(items);
 });
 
-bindBtn('scp-download-btn', async () => {
-  const site = getActiveScpSiteSpec();
-  const localDir = scpLocalState.path || document.getElementById('scp-local-path')?.value.trim();
+bindBtn('scp-download-btn', () => {
   const selectedPaths = [...scpRemoteState.selected];
-  if (!site.target) return message('请先选择或编辑 SCP 目标站点。', true);
-  if (!localDir) return message('请先在左侧打开目标本地目录。', true);
-  if (!selectedPaths.length) return message('请在右侧远端文件列表中勾选要下载的文件或文件夹。', true);
   const items = selectedPaths.map(p => scpRemoteState.items.find(x => x.path === p) || { path: p, kind: 'file' });
-  const btn = document.getElementById('scp-download-btn');
-  const tag = document.getElementById('scp-status-tag');
-  if (btn) btn.disabled = true;
-  if (tag) { tag.textContent = 'SCP 下载中…'; tag.className = 'tag warn'; }
-  appendScpLog('开始 SCP 下载 ' + items.length + ' 项 -> ' + localDir);
-  try {
-    const res = await api('/api/scp/transfer', 'POST', { ...site, direction: 'download', localDir, items });
-    if (tag) { tag.textContent = res.usedLegacyScp ? '完成 (SCP -O)' : '传输完成'; tag.className = 'tag ok'; }
-    appendScpLog('SCP 下载成功 (' + res.count + ' 项，耗时 ' + res.durationMs + 'ms)', 'ok');
-    message('SCP 下载完成：已拷贝到 ' + localDir);
-    await loadLocalDirectory(localDir);
-  } catch (e) {
-    if (tag) { tag.textContent = '传输失败'; tag.className = 'tag err'; }
-    appendScpLog('SCP 下载失败: ' + e.message, 'err');
-    message(e.message, true);
-  } finally {
-    if (btn) btn.disabled = false;
-  }
+  runScpDownloadItems(items);
 });
 
 bindBtn('scp-clear-log', () => {

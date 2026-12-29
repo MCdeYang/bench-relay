@@ -234,7 +234,11 @@ function buildSshBaseArgs(spec, { isScp = false, hasPassword = false } = {}) {
     isScp ? '-P' : '-p',
     String(spec.port),
     '-o', 'ConnectTimeout=10',
-    '-o', 'StrictHostKeyChecking=accept-new'
+    '-o', 'StrictHostKeyChecking=no',
+    '-o', 'UserKnownHostsFile=/dev/null',
+    '-o', 'HostKeyAlgorithms=+ssh-rsa',
+    '-o', 'PubkeyAcceptedAlgorithms=+ssh-rsa',
+    '-o', 'KexAlgorithms=+diffie-hellman-group14-sha1,diffie-hellman-group1-sha1'
   ];
   if (!isScp) args.unshift('-T');
   if (!hasPassword) args.push('-o', 'BatchMode=yes');
@@ -269,7 +273,7 @@ export function parseLsLaOutput(rawOutput, fallbackPath = '/') {
     if (/^total\s+\d+/i.test(line)) continue;
     // Match GNU / BusyBox ls -la output: perms links owner group size (YYYY-MM-DD HH:MM | Mon DD HH:MM | Mon DD YYYY) name
     const m = line.match(
-      /^([bcdlps-][rwxstST-]{9}[.+@]?)\s+\d+\s+\S+\s+\S+\s+(\d+)\s+((?:\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}(?::\d{2})?(?:\.\d+)?(?:\s*[+-]\d{4})?)|(?:[A-Za-z]{3}\s+\d{1,2}\s+(?:\d{2}:\d{2}|\d{4})))\s+(.+)$/
+      /^([bcdlps-][rwxstST-]{9}[.+@]?)\s+\d+\s+\S+\s+\S+\s+(\d+(?:,\s*\d+)?)\s+((?:\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}(?::\d{2})?(?:\.\d+)?(?:\s*[+-]\d{4})?)|(?:[A-Za-z]{3}\s+\d{1,2}\s+(?:\d{2}:\d{2}|\d{4})))\s+(.+)$/
     );
     if (!m) continue;
     const perms = m[1];

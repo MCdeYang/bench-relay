@@ -1134,6 +1134,10 @@ details summary {
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="m7 9 3 3-3 3m5 0h5"/></svg>
         <span>串口连接</span>
       </button>
+      <button type="button" class="nav-btn" data-nav="telnet">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h4M9 9v6m5-6v6m0-3h3"/></svg>
+        <span>Telnet 连接</span>
+      </button>
       <button type="button" class="nav-btn" data-nav="ssh">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 9h8M8 13h5M8 17h3"/></svg>
         <span>SSH · Tmux</span>
@@ -1289,6 +1293,82 @@ details summary {
         </div>
       </section>
 
+      <!-- View: 1b. Telnet Connection (Single Column) -->
+      <section id="view-telnet" class="view" hidden>
+        <div class="single-col">
+          <div class="card">
+            <div class="card-head">
+              <h2 class="card-title">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h4M9 9v6m5-6v6m0-3h3"/></svg>
+                新建 Telnet 连接
+              </h2>
+              <span class="tag ok">遵循串口安全规则</span>
+            </div>
+            <p class="card-sub">规则与串口一致：默认以只读保护启动（<kbd>Ctrl + G</kbd> 切换助手读写权限），支持 <kbd>Ctrl + F</kbd> 嵌入式命令提示。</p>
+
+            <div class="fields-2 field" style="grid-template-columns:2fr 1fr">
+              <div>
+                <label for="telnet-host">主机 IP / 地址</label>
+                <input id="telnet-host" class="mono" placeholder="192.168.30.1">
+              </div>
+              <div>
+                <label for="telnet-port">端口</label>
+                <input id="telnet-port" type="number" min="1" max="65535" value="23" class="mono">
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="telnet-alias">设备备注别名 <span class="label-hint">可选</span></label>
+              <input id="telnet-alias" maxlength="40" placeholder="例如 主路由 Telnet / 测试样机">
+            </div>
+
+            <div class="field">
+              <label for="telnet-launchmode">打开方式</label>
+              <select id="telnet-launchmode">
+                <option value="direct">直接打开新标签（推荐）</option>
+                <option value="bookmark">使用 Moba 已保存的自定义脚本会话（复用到已有标签）</option>
+              </select>
+            </div>
+
+            <div id="telnet-bookmark-options" class="subpanel" hidden>
+              <div class="field">
+                <label for="telnet-bookmark">一级保存会话名称 <span class="label-hint">须为 Custom shell script 书签</span></label>
+                <input id="telnet-bookmark" placeholder="例如 BenchRelay Link">
+                <p class="card-sub" style="margin:6px 0 0">请在 MobaXterm 新建类型为 <strong>Custom shell script</strong> 的专用书签并填入下方命令，切勿填原生 Telnet 书签。</p>
+                <div id="telnet-bookmark-warn" class="inline-result err" hidden style="margin-top:6px">检测到名称疑似 IP 地址：请确认它在 MobaXterm 中是 <strong>Custom shell script</strong> 书签，而不是原生 Telnet 书签。</div>
+              </div>
+              <div class="field">
+                <label for="telnet-bookmark-command">MobaXterm 自定义脚本会话命令（与串口共用）</label>
+                <div class="input-group">
+                  <input id="telnet-bookmark-command" class="mono" readonly>
+                  <button type="button" id="copy-telnet-bookmark-cmd" class="sm">复制</button>
+                </div>
+              </div>
+              <div class="history-actions">
+                <button id="telnet-cancel-pending" type="button" class="sm">清除未启动的请求</button>
+              </div>
+            </div>
+
+            <div class="history-actions" style="margin-top:12px">
+              <button id="open-telnet" type="button" class="primary" style="flex:1">在 Moba 打开 Telnet</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2 class="card-title">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+                常用 / 最近 Telnet
+              </h2>
+              <button type="button" id="goto-telnet-history-quick" class="ghost sm">全部记录 →</button>
+            </div>
+            <div id="quick-telnet-history-list" class="shortcut-list">
+              <div class="empty-state" style="padding:13px">暂无 Telnet 记录，连接后将自动保留为常用预设。</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <!-- View: 2. SSH / Ytmux (Single Column) -->
       <section id="view-ssh" class="view" hidden>
         <div class="single-col">
@@ -1434,6 +1514,18 @@ details summary {
           <div class="card">
             <div class="card-head">
               <h2 class="card-title">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h4M9 9v6m5-6v6m0-3h3"/></svg>
+                活跃 Telnet 会话
+              </h2>
+            </div>
+            <div id="telnet-sessions-list" class="card-grid">
+              <div class="empty-state" style="padding:13px">暂无运行中的 Telnet 会话。</div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2 class="card-title">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3m5 0h5"/></svg>
                 活跃 SSH / Tmux 会话
               </h2>
@@ -1456,6 +1548,7 @@ details summary {
               </h2>
               <div class="seg-tabs" role="tablist">
                 <button type="button" id="hist-tab-serial" class="seg-tab active">串口记录</button>
+                <button type="button" id="hist-tab-telnet" class="seg-tab">Telnet 记录</button>
                 <button type="button" id="hist-tab-ssh" class="seg-tab">SSH 记录</button>
               </div>
             </div>
@@ -1488,6 +1581,37 @@ details summary {
                 </div>
               </div>
               <div id="history-list" class="history-list"></div>
+            </div>
+
+            <div id="telnet-history-panel" hidden>
+              <div id="telnet-history-editor" class="subpanel" hidden style="margin-top:0;margin-bottom:12px">
+                <div class="card-head" style="margin-bottom:8px">
+                  <strong style="font-size:13px">编辑 Telnet 预设</strong>
+                </div>
+                <div class="fields-2 field">
+                  <div><label for="edit-telnet-alias">设备别名</label><input id="edit-telnet-alias" maxlength="40"></div>
+                  <div><label for="edit-telnet-host">主机 IP / 地址</label><input id="edit-telnet-host" class="mono"></div>
+                </div>
+                <div class="fields-2 field">
+                  <div><label for="edit-telnet-port">端口</label><input id="edit-telnet-port" type="number" min="1" max="65535"></div>
+                  <div>
+                    <label for="edit-telnet-mode">打开方式</label>
+                    <select id="edit-telnet-mode">
+                      <option value="direct">直接打开新标签</option>
+                      <option value="bookmark">使用已保存的自定义脚本会话</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="field" id="edit-telnet-bookmark-wrap">
+                  <label for="edit-telnet-bookmark">一级保存会话名称</label>
+                  <input id="edit-telnet-bookmark" maxlength="120">
+                </div>
+                <div class="history-actions">
+                  <button id="edit-telnet-save" type="button" class="primary sm">保存修改</button>
+                  <button id="edit-telnet-cancel" type="button" class="sm">取消</button>
+                </div>
+              </div>
+              <div id="telnet-history-list" class="history-list"></div>
             </div>
 
             <div id="ssh-history-panel" hidden>
@@ -1718,9 +1842,10 @@ let currentView = 'workspace';
 
 const VIEW_META = {
   workspace: ['串口连接', '单列简洁操作物理串口并在 MobaXterm 中打开独占共享桥梁。'],
+  telnet: ['Telnet 连接', '填写主机 IP 与端口在 MobaXterm 中打开 Telnet，安全规则与串口一致。'],
   ssh: ['SSH · Tmux（Ytmux）', '支持新标签或复用 Moba 已保存会话，使用独立的 Linux/Tmux 智能命令提示。'],
-  sessions: ['桥梁与权限控制', '管理串口助手读写权限并监视当前活跃串口与 SSH 会话。'],
-  history: ['最近连接记录', '分类管理串口与 SSH 常用连接预设，支持一键重连与编辑。'],
+  sessions: ['桥梁与权限控制', '管理串口与 Telnet 助手读写权限并监视当前活跃 SSH 会话。'],
+  history: ['最近连接记录', '分类管理串口、Telnet 与 SSH 常用连接预设，支持一键重连与编辑。'],
   ai: ['终端命令行提示', '配置大模型提示、测试连通性并查看支持高阶管道命令的快捷键说明。'],
   settings: ['环境依赖与 MCP 接入', '检查 hub4com / MobaXterm / ssh.exe 路径并获取 MCP 客户端配置。']
 };
@@ -1935,6 +2060,7 @@ async function refresh() {
       document.getElementById('default-mode').value = defaultMode;
       if (result.theme) applyTheme(result.theme);
       syncAiFields(result.ai);
+      syncTelnetFields(result.telnet);
       syncSshFields(result.ssh);
       syncMcpField(result.mcp);
       initialized = true;
@@ -1944,7 +2070,7 @@ async function refresh() {
     updateDepDisplay(result);
     updatePendingUi(!!result.pendingBookmark);
 
-    await Promise.all([loadHistory(), loadSshHistory(), refreshPermission(), refreshSessions()]);
+    await Promise.all([loadHistory(), loadTelnetHistory(), loadSshHistory(), refreshPermission(), refreshSessions()]);
   } catch (e) {
     message(e.message, true);
   }
@@ -2134,12 +2260,212 @@ function renderSshSessions(sshSessions) {
 }
 
 let editingSshId = null;
+let editingTelnetId = null;
 let sshHistoryCache = [];
+let telnetHistoryCache = [];
 let serialHistoryCount = 0;
 
 function updateNavHistoryBadge() {
   const badge = document.getElementById('nav-history-count');
-  if (badge) badge.textContent = String(serialHistoryCount + sshHistoryCache.length);
+  if (badge) badge.textContent = String(serialHistoryCount + telnetHistoryCache.length + sshHistoryCache.length);
+}
+
+function updateTelnetBookmarkWarning() {
+  const warnEl = document.getElementById('telnet-bookmark-warn');
+  const bmEl = document.getElementById('telnet-bookmark');
+  if (!warnEl || !bmEl) return;
+  const v = bmEl.value.trim();
+  warnEl.hidden = !(v && (/^(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?$/.test(v) || v.includes('@')));
+}
+const telnetBookmarkEl = document.getElementById('telnet-bookmark');
+if (telnetBookmarkEl) telnetBookmarkEl.oninput = updateTelnetBookmarkWarning;
+
+function syncTelnetFields(tn) {
+  if (!tn) return;
+  const al = document.getElementById('telnet-alias');
+  const hostEl = document.getElementById('telnet-host');
+  const prt = document.getElementById('telnet-port');
+  const lm = document.getElementById('telnet-launchmode');
+  const bm = document.getElementById('telnet-bookmark');
+  if (al && !al.value && tn.alias) al.value = tn.alias;
+  if (hostEl && !hostEl.value && tn.host) hostEl.value = tn.host;
+  if (prt && tn.port) prt.value = String(tn.port);
+  if (lm && tn.mode) {
+    lm.value = tn.mode;
+    const opts = document.getElementById('telnet-bookmark-options');
+    if (opts) opts.hidden = tn.mode !== 'bookmark';
+  }
+  if (bm && !bm.value && tn.bookmark) bm.value = tn.bookmark;
+  updateTelnetBookmarkWarning();
+}
+
+function renderTelnetSessions(telnetSessions) {
+  const hostEl = document.getElementById('telnet-sessions-list');
+  if (!hostEl) return;
+  hostEl.replaceChildren();
+  if (!telnetSessions || !telnetSessions.length) {
+    const empty = document.createElement('div');
+    empty.className = 'empty-state';
+    empty.style.padding = '13px';
+    empty.textContent = '暂无运行中的 Telnet 会话。';
+    hostEl.append(empty);
+    return;
+  }
+  for (const s of telnetSessions) {
+    const card = document.createElement('div');
+    card.className = 'session-card';
+
+    const top = document.createElement('div');
+    top.className = 'session-top';
+    const title = document.createElement('span');
+    title.className = 'session-port';
+    title.textContent = s.target;
+    const modeTag = document.createElement('span');
+    modeTag.className = 'tag ' + (!s.connected ? 'err' : s.mode === 'readwrite' ? 'warn' : 'ok');
+    modeTag.textContent = !s.connected ? '等待连接' : s.mode === 'readwrite' ? '读写已授权' : '只读保护';
+    top.append(title, modeTag);
+
+    const meta = document.createElement('div');
+    meta.className = 'session-meta';
+    meta.textContent = (s.launchMode === 'bookmark' ? '保存会话' : '直接会话') +
+      ' · 共享客户端: ' + (s.watchers || 0) +
+      (s.lastError ? ' · 诊断: ' + s.lastError : '');
+
+    const actions = document.createElement('div');
+    actions.className = 'session-actions';
+
+    const toggle = document.createElement('button');
+    toggle.type = 'button';
+    toggle.className = 'sm' + (s.mode === 'readwrite' ? '' : ' primary');
+    toggle.disabled = !s.connected;
+    toggle.textContent = s.mode === 'readwrite' ? '切回只读' : '允许读写';
+    toggle.onclick = async () => {
+      const next = s.mode === 'readwrite' ? 'readonly' : 'readwrite';
+      if (next === 'readwrite' && !(await requestWriteConfirm(s.target))) return;
+      toggle.disabled = true;
+      try {
+        await api('/api/telnet/permission', 'POST', { id: s.id, mode: next, launchId: s.launchId, generation: s.generation });
+        await refreshSessions();
+        message(next === 'readwrite' ? s.target + ' 已临时开放读写权限。' : s.target + ' 已切回只读保护。');
+      } catch (e) {
+        message(e.message, true);
+        toggle.disabled = false;
+      }
+    };
+
+    const stop = document.createElement('button');
+    stop.type = 'button';
+    stop.className = 'sm danger';
+    stop.textContent = '断开';
+    stop.onclick = async () => {
+      stop.disabled = true;
+      try {
+        await api('/api/telnet/stop', 'POST', { id: s.id, launchId: s.launchId });
+        await refreshSessions();
+      } catch (e) {
+        message(e.message, true);
+        stop.disabled = false;
+      }
+    };
+
+    actions.append(toggle, stop);
+    card.append(top, meta, actions);
+    hostEl.append(card);
+  }
+}
+
+function renderTelnetHistoryList(container, items, compact) {
+  if (!container) return;
+  container.replaceChildren();
+  const visible = compact ? items.slice(0, 5) : items;
+  if (!visible.length) {
+    const empty = document.createElement('div');
+    empty.className = 'empty-state';
+    empty.style.padding = compact ? '13px' : '22px';
+    empty.textContent = '暂无 Telnet 历史记录，打开连接后将自动保留为常用预设。';
+    container.append(empty);
+    return;
+  }
+  for (const entry of visible) {
+    const item = document.createElement('div');
+    item.className = 'history-item';
+    const title = document.createElement('strong');
+    title.textContent = (entry.alias ? '[' + entry.alias + '] ' : '') + entry.host + ':' + entry.port;
+    const detail = document.createElement('small');
+    detail.textContent = entry.mode === 'bookmark' ? '已保存会话：' + entry.bookmark : '直接打开';
+    const actions = document.createElement('div');
+    actions.className = 'history-actions';
+
+    const connect = document.createElement('button');
+    connect.className = 'primary sm';
+    connect.textContent = compact ? '连接' : '一键连接';
+    connect.onclick = async () => {
+      connect.disabled = true;
+      try {
+        const res = await api('/api/telnet/open', 'POST', entry);
+        await Promise.all([loadTelnetHistory(), refreshSessions()]);
+        message('已在 MobaXterm 打开 Telnet（只读保护）：' + res.session.target);
+      } catch (e) {
+        message(e.message, true);
+      } finally {
+        connect.disabled = false;
+      }
+    };
+
+    if (compact) {
+      actions.append(connect);
+      item.append(title, detail, actions);
+      container.append(item);
+      continue;
+    }
+
+    const edit = document.createElement('button');
+    edit.className = 'remove sm';
+    edit.textContent = '编辑';
+    edit.onclick = () => {
+      editingTelnetId = entry.id;
+      const ed = document.getElementById('telnet-history-editor');
+      if (ed) ed.hidden = false;
+      const setV = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+      setV('edit-telnet-alias', entry.alias || '');
+      setV('edit-telnet-host', entry.host);
+      setV('edit-telnet-port', String(entry.port));
+      setV('edit-telnet-mode', entry.mode);
+      setV('edit-telnet-bookmark', entry.bookmark || '');
+      const wrap = document.getElementById('edit-telnet-bookmark-wrap');
+      if (wrap) wrap.hidden = entry.mode !== 'bookmark';
+      switchHistoryTab('telnet');
+      if (currentView !== 'history') switchView('history');
+    };
+
+    const remove = document.createElement('button');
+    remove.className = 'remove danger sm';
+    remove.textContent = '移除';
+    remove.onclick = async () => {
+      remove.disabled = true;
+      try {
+        await api('/api/telnet/history/delete', 'POST', { id: entry.id });
+        await loadTelnetHistory();
+      } catch (e) {
+        message(e.message, true);
+        remove.disabled = false;
+      }
+    };
+
+    actions.append(connect, edit, remove);
+    item.append(title, detail, actions);
+    container.append(item);
+  }
+}
+
+async function loadTelnetHistory() {
+  try {
+    const res = await api('/api/telnet/history');
+    telnetHistoryCache = res.history || [];
+    updateNavHistoryBadge();
+    renderTelnetHistoryList(document.getElementById('quick-telnet-history-list'), telnetHistoryCache, true);
+    renderTelnetHistoryList(document.getElementById('telnet-history-list'), telnetHistoryCache, false);
+  } catch {}
 }
 
 function renderSshHistoryList(container, items, compact) {
@@ -2233,15 +2559,18 @@ async function loadSshHistory() {
 }
 
 function switchHistoryTab(tab) {
-  const isSsh = tab === 'ssh';
   const ts = document.getElementById('hist-tab-serial');
+  const tt = document.getElementById('hist-tab-telnet');
   const th = document.getElementById('hist-tab-ssh');
   const ps = document.getElementById('serial-history-panel');
+  const pt = document.getElementById('telnet-history-panel');
   const ph = document.getElementById('ssh-history-panel');
-  if (ts) ts.classList.toggle('active', !isSsh);
-  if (th) th.classList.toggle('active', isSsh);
-  if (ps) ps.hidden = isSsh;
-  if (ph) ph.hidden = !isSsh;
+  if (ts) ts.classList.toggle('active', tab === 'serial');
+  if (tt) tt.classList.toggle('active', tab === 'telnet');
+  if (th) th.classList.toggle('active', tab === 'ssh');
+  if (ps) ps.hidden = tab !== 'serial';
+  if (pt) pt.hidden = tab !== 'telnet';
+  if (ph) ph.hidden = tab !== 'ssh';
 }
 
 async function refreshSessions() {
@@ -2249,9 +2578,10 @@ async function refreshSessions() {
   const badge = document.getElementById('nav-sessions-count');
   if (!listEl) return;
   try {
-    const { sessions, sshSessions = [] } = await api('/api/sessions');
+    const { sessions, sshSessions = [], telnetSessions = [] } = await api('/api/sessions');
+    renderTelnetSessions(telnetSessions);
     renderSshSessions(sshSessions);
-    if (badge) badge.textContent = String(sessions.length + sshSessions.length);
+    if (badge) badge.textContent = String(sessions.length + telnetSessions.length + sshSessions.length);
     listEl.replaceChildren();
     if (!sessions.length) {
       const empty = document.createElement('div');
@@ -2638,9 +2968,114 @@ const gotoSshHistBtn = document.getElementById('goto-ssh-history-quick');
 if (gotoSshHistBtn) gotoSshHistBtn.onclick = () => { switchHistoryTab('ssh'); switchView('history'); };
 
 const histTabSerial = document.getElementById('hist-tab-serial');
+const histTabTelnet = document.getElementById('hist-tab-telnet');
 const histTabSsh = document.getElementById('hist-tab-ssh');
 if (histTabSerial) histTabSerial.onclick = () => switchHistoryTab('serial');
+if (histTabTelnet) histTabTelnet.onclick = () => switchHistoryTab('telnet');
 if (histTabSsh) histTabSsh.onclick = () => switchHistoryTab('ssh');
+
+const gotoTelnetHistoryQuick = document.getElementById('goto-telnet-history-quick');
+if (gotoTelnetHistoryQuick) {
+  gotoTelnetHistoryQuick.onclick = () => {
+    switchHistoryTab('telnet');
+    switchView('history');
+  };
+}
+
+const openTelnetBtn = document.getElementById('open-telnet');
+if (openTelnetBtn) {
+  openTelnetBtn.onclick = async () => {
+    const alias = document.getElementById('telnet-alias')?.value.trim() || '';
+    const host = document.getElementById('telnet-host')?.value.trim() || '';
+    const port = Number(document.getElementById('telnet-port')?.value || 23);
+    const mode = document.getElementById('telnet-launchmode')?.value || 'direct';
+    const bookmarkName = document.getElementById('telnet-bookmark')?.value.trim() || '';
+    openTelnetBtn.disabled = true;
+    try {
+      const res = await api('/api/telnet/open', 'POST', { alias, host, port, mode, bookmark: bookmarkName });
+      await Promise.all([loadTelnetHistory(), refreshSessions()]);
+      message((mode === 'bookmark' ? '已向 Moba 已保存会话投递 Telnet 请求：' : '已在 MobaXterm 打开 Telnet（只读保护）：') + res.session.target);
+    } catch (e) {
+      message(e.message, true);
+    } finally {
+      openTelnetBtn.disabled = false;
+    }
+  };
+}
+
+const telnetLaunchMode = document.getElementById('telnet-launchmode');
+if (telnetLaunchMode) {
+  telnetLaunchMode.onchange = async () => {
+    const isBm = telnetLaunchMode.value === 'bookmark';
+    const opts = document.getElementById('telnet-bookmark-options');
+    if (opts) opts.hidden = !isBm;
+    if (isBm) {
+      try {
+        const setup = await api('/api/bookmark-setup');
+        const cmdEl = document.getElementById('telnet-bookmark-command');
+        if (cmdEl) cmdEl.value = setup.command;
+        updatePendingUi(!!setup.pending);
+      } catch (e) { message(e.message, true); }
+    }
+  };
+}
+
+const copyTelnetBmBtn = document.getElementById('copy-telnet-bookmark-cmd');
+if (copyTelnetBmBtn) {
+  copyTelnetBmBtn.onclick = async () => {
+    const val = document.getElementById('telnet-bookmark-command')?.value;
+    if (!val) return;
+    try { await navigator.clipboard.writeText(val); message('已复制 MobaXterm 会话脚本命令。'); }
+    catch { document.getElementById('telnet-bookmark-command')?.select?.(); document.execCommand?.('copy'); message('已选中命令，请按 Ctrl+C 复制。'); }
+  };
+}
+
+const telnetCancelPendingBtn = document.getElementById('telnet-cancel-pending');
+if (telnetCancelPendingBtn) telnetCancelPendingBtn.onclick = () => cancelPendingRequest();
+
+const editTelnetModeEl = document.getElementById('edit-telnet-mode');
+if (editTelnetModeEl) {
+  editTelnetModeEl.onchange = () => {
+    const wrap = document.getElementById('edit-telnet-bookmark-wrap');
+    if (wrap) wrap.hidden = editTelnetModeEl.value !== 'bookmark';
+  };
+}
+
+const editTelnetCancelBtn = document.getElementById('edit-telnet-cancel');
+if (editTelnetCancelBtn) {
+  editTelnetCancelBtn.onclick = () => {
+    editingTelnetId = null;
+    const ed = document.getElementById('telnet-history-editor');
+    if (ed) ed.hidden = true;
+  };
+}
+
+const editTelnetSaveBtn = document.getElementById('edit-telnet-save');
+if (editTelnetSaveBtn) {
+  editTelnetSaveBtn.onclick = async () => {
+    if (!editingTelnetId) return;
+    editTelnetSaveBtn.disabled = true;
+    try {
+      await api('/api/telnet/history/edit', 'POST', {
+        id: editingTelnetId,
+        alias: document.getElementById('edit-telnet-alias')?.value || '',
+        host: document.getElementById('edit-telnet-host')?.value || '',
+        port: Number(document.getElementById('edit-telnet-port')?.value || 23),
+        mode: document.getElementById('edit-telnet-mode')?.value || 'direct',
+        bookmark: document.getElementById('edit-telnet-bookmark')?.value || ''
+      });
+      editingTelnetId = null;
+      const ed = document.getElementById('telnet-history-editor');
+      if (ed) ed.hidden = true;
+      await loadTelnetHistory();
+      message('Telnet 预设已保存。');
+    } catch (e) {
+      message(e.message, true);
+    } finally {
+      editTelnetSaveBtn.disabled = false;
+    }
+  };
+}
 
 const editSshModeEl = document.getElementById('edit-ssh-mode');
 if (editSshModeEl) {

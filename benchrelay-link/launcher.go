@@ -20,7 +20,7 @@ import (
 	"github.com/jchv/go-webview2/webviewloader"
 )
 
-//go:embed app.mjs session.mjs ssh-session.mjs hints.mjs coordinator.mjs mcp.mjs interface.html
+//go:embed app.mjs session.mjs ssh-session.mjs telnet-session.mjs hints.mjs coordinator.mjs mcp.mjs interface.html
 var assets embed.FS
 
 func message(text string) {
@@ -151,7 +151,7 @@ func run() error {
 		return fmt.Errorf("无法读取 LOCALAPPDATA 环境变量。")
 	}
 
-	names := []string{"app.mjs", "session.mjs", "ssh-session.mjs", "hints.mjs", "coordinator.mjs", "mcp.mjs", "interface.html"}
+	names := []string{"app.mjs", "session.mjs", "ssh-session.mjs", "telnet-session.mjs", "hints.mjs", "coordinator.mjs", "mcp.mjs", "interface.html"}
 	h := sha256.New()
 	for _, name := range names {
 		b, e := assets.ReadFile(name)

@@ -51,7 +51,9 @@ async function requestOld(endpoint, marker) {
 }
 
 export async function claim(com, directory, onReplace, timeoutMs = 12000) {
-  if (!/^COM[1-9]\d{0,3}$/.test(com) || Number(com.slice(3)) > 4096) throw Error('Invalid port');
+  const validCom = /^COM[1-9]\d{0,3}$/.test(com) && Number(com.slice(3)) <= 4096;
+  const validNamed = /^(?:TELNET|SSH)_[A-Za-z0-9._-]{1,96}$/.test(com);
+  if (!validCom && !validNamed) throw Error('Invalid port');
   const endpoint = endpointFor(com, directory);
   const marker = path.join(directory, `${com}.json`);
   const secret = crypto.randomBytes(32).toString('hex');

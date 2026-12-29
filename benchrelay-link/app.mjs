@@ -16,8 +16,10 @@ const configFile = path.join(configDir, 'settings.json');
 const token = crypto.randomBytes(24).toString('hex');
 const historyFile = path.join(configDir, 'history.json');
 const sshHistoryFile = path.join(configDir, 'ssh-history.json');
+const telnetHistoryFile = path.join(configDir, 'telnet-history.json');
 let historyQueue = Promise.resolve();
 let sshHistoryQueue = Promise.resolve();
+let telnetHistoryQueue = Promise.resolve();
 
 async function readHistory() {
   try {
@@ -156,6 +158,75 @@ async function rememberSsh(data) {
       port: data.port,
       useYtmux,
       cwd,
+      mode: data.mode,
+      bookmark
+    };
+    return [entry, ...items.filter(x => x.id !== entry.id)].slice(0, 30);
+  });
+}
+
+async function readTelnetHistory() {
+  try {
+    const value = JSON.parse(await fs.readFile(telnetHistoryFile, 'utf8'));
+    if (!Array.isArray(value) || value.length > 30) throw Error('Invalid Telnet history file');
+    return value.map(entry => {
+      if (
+        !entry ||
+        !/^[-a-f0-9]{24}$/.test(entry.id) ||
+        !/^[A-Za-z0-9._:-]{1,253}$/.test(entry.host || '') ||
+        !Number.isInteger(entry.port) ||
+        entry.port < 1 ||
+        entry.port > 65535 ||
+        !['direct', 'bookmark'].includes(entry.mode) ||
+        typeof entry.bookmark !== 'string' ||
+        entry.bookmark.length > 120 ||
+        /[\x00-\x1f]/.test(entry.bookmark) ||
+        (entry.mode === 'bookmark' && !entry.bookmark.trim())
+      ) {
+        throw Error('Invalid Telnet history entry');
+      }
+      return {
+        id: entry.id,
+        alias: typeof entry.alias === 'string' ? entry.alias.slice(0, 40) : '',
+        host: entry.host,
+        port: entry.port,
+        mode: entry.mode,
+        bookmark: entry.mode === 'bookmark' ? entry.bookmark : ''
+      };
+    });
+  } catch (e) {
+    if (e.code === 'ENOENT') return [];
+    throw Error('Telnet history cannot be read.');
+  }
+}
+
+function updateTelnetHistory(change) {
+  const work = telnetHistoryQueue.then(async () => {
+    const items = await readTelnetHistory();
+    const next = change(items);
+    await fs.mkdir(configDir, { recursive: true });
+    const tmp = `${telnetHistoryFile}.${crypto.randomBytes(8).toString('hex')}.tmp`;
+    try {
+      await fs.writeFile(tmp, JSON.stringify(next), { mode: 0o600, flag: 'wx' });
+      await fs.rename(tmp, telnetHistoryFile);
+    } finally {
+      await fs.unlink(tmp).catch(() => {});
+    }
+  });
+  telnetHistoryQueue = work.catch(() => {});
+  return work;
+}
+
+async function rememberTelnet(data) {
+  await updateTelnetHistory(items => {
+    const bookmark = data.mode === 'bookmark' ? data.bookmark.trim() : '';
+    const alias = String(data.alias || '').trim().slice(0, 40);
+    const found = items.find(x => x.host === data.host && x.port === data.port && x.mode === data.mode && x.bookmark === bookmark);
+    const entry = {
+      id: found?.id || crypto.randomBytes(12).toString('hex'),
+      alias: alias || found?.alias || '',
+      host: data.host,
+      port: data.port,
       mode: data.mode,
       bookmark
     };
@@ -502,6 +573,33 @@ async function listActiveSshSessions() {
   return results.filter(Boolean).sort((a, b) => (b.startedAt || 0) - (a.startedAt || 0));
 }
 
+async function telnetControl(id, request, timeoutMs = 1500) {
+  if (!/^[A-Za-z0-9_-]{4,48}$/.test(id || '')) throw Error('Invalid Telnet session id.');
+  const file = path.join(configDir, 'telnet-sessions', `${id}.json`);
+  let record;
+  try { record = JSON.parse(await fs.readFile(file, 'utf8')); }
+  catch { throw Error('No controllable Telnet session.'); }
+  return controlTcpJson(record.controlPort, record.controlSecret, request, timeoutMs, record.pid, file);
+}
+
+async function listActiveTelnetSessions() {
+  const telnetDir = path.join(configDir, 'telnet-sessions');
+  let files = [];
+  try { files = await fs.readdir(telnetDir); } catch { return []; }
+  const ids = files
+    .map(name => name.match(/^([A-Za-z0-9_-]{4,48})\.json$/)?.[1])
+    .filter(Boolean);
+  const results = await Promise.all(ids.map(async id => {
+    try {
+      const state = await telnetControl(id, { action: 'status' }, 450);
+      return { id, ...state };
+    } catch {
+      return null;
+    }
+  }));
+  return results.filter(Boolean).sort((a, b) => (b.startedAt || 0) - (a.startedAt || 0));
+}
+
 async function buildSshInlineCmd(target, sshPort, useYtmux, cwd) {
   const cleanTarget = String(target || '').trim();
   if (!/^[A-Za-z0-9._-]+(?:@[A-Za-z0-9._:-]+)?$/.test(cleanTarget)) {
@@ -607,6 +705,83 @@ async function launchSsh(target, sshPort, useYtmux, cwd, mode, bookmark, launchI
   return { id: sessionId, target: cleanTarget, port: portNum, useYtmux: Boolean(useYtmux), mode };
 }
 
+async function launchTelnet(host, telnetPort, mode, bookmark, launchId) {
+  const cleanHost = String(host || '').trim();
+  if (!/^[A-Za-z0-9._:-]{1,253}$/.test(cleanHost)) {
+    throw Error('请输入有效的 Telnet 主机 IP 或地址，例如 192.168.30.1。');
+  }
+  const portNum = Number(telnetPort || 23);
+  if (!Number.isInteger(portNum) || portNum < 1 || portNum > 65535) {
+    throw Error('Telnet 端口必须在 1 到 65535 之间。');
+  }
+  const mobaInfo = await findMoba();
+  if (!mobaInfo.path) throw Error('未检测到 MobaXterm，请在「环境与接入」中配置路径。');
+
+  const scripts = path.join(configDir, 'scripts');
+  await fs.mkdir(scripts, { recursive: true });
+  let file;
+  if (mode === 'bookmark') {
+    if (typeof bookmark !== 'string' || !bookmark.trim() || bookmark.length > 120 || /[\x00-\x1f]/.test(bookmark)) {
+      throw Error('请输入 MobaXterm 中已保存的自定义脚本会话名称。');
+    }
+    ({ pending: file } = await bookmarkSetup());
+  } else if (mode === 'direct') {
+    file = path.join(scripts, `${crypto.randomBytes(10).toString('hex')}.sh`);
+  } else {
+    throw Error('Invalid Telnet launch mode.');
+  }
+
+  const sessionId = 'telnet_' + crypto.randomBytes(6).toString('hex');
+  const cmd = [
+    process.execPath,
+    path.join(dir, 'telnet-session.mjs'),
+    sessionId,
+    cleanHost,
+    String(portNum),
+    launchId,
+    mode
+  ].map((v, i) => (i === 0 ? quote(unixPath(v)) : quote(v.replaceAll('\\', '/')))).join(' ');
+
+  const script = [
+    '#!/bin/bash',
+    'saved=$(stty -g) || exit 1',
+    'trap \'stty "$saved" 2>/dev/null; rm -f -- "$0"\' EXIT',
+    `printf '\\033]0;BenchRelay Telnet ${cleanHost}:${portNum}\\007'`,
+    'read -r BR_ROWS BR_COLS < <(stty size 2>/dev/null || echo "32 120")',
+    'export BENCHRELAY_COLS="${BR_COLS:-120}" BENCHRELAY_ROWS="${BR_ROWS:-32}"',
+    'stty raw -echo || exit 1',
+    cmd,
+    'rc=$?',
+    'if [ "$rc" -ne 0 ]; then stty "$saved" 2>/dev/null; printf \'\\r\\n[BenchRelay Telnet] Exited (%s). Press Enter to close...\\r\\n\' "$rc"; read -r _; fi',
+    ''
+  ].join('\n');
+
+  try {
+    await fs.writeFile(file, script, { mode: 0o600, flag: 'wx' });
+  } catch (e) {
+    if (e.code === 'EEXIST') {
+      throw Error('存在尚未启动的已保存会话请求，请先在 MobaXterm 运行或清除待启动请求。');
+    }
+    throw e;
+  }
+
+  const args = mode === 'bookmark'
+    ? ['-bookmark', bookmark.trim()]
+    : ['-newtab', 'bash ' + quote(unixPath(file))];
+  const child = spawn(mobaInfo.path, args, { detached: true, stdio: 'ignore' });
+  try {
+    await new Promise((resolve, reject) => {
+      child.once('spawn', resolve);
+      child.once('error', reject);
+    });
+  } catch (e) {
+    await fs.unlink(file).catch(() => {});
+    throw e;
+  }
+  child.unref();
+  return { id: sessionId, host: cleanHost, port: portNum, target: `${cleanHost}:${portNum}`, mode };
+}
+
 async function listActiveSessions() {
   const sessDir = path.join(configDir, 'sessions');
   let files = [];
@@ -700,19 +875,21 @@ const server = http.createServer(async (req, res) => {
     lastAccess = Date.now();
 
     if (req.method === 'GET' && url.pathname === '/api/status') {
-      const [{ list: devices, details: deviceDetails }, hubInfo, mobaInfo, pendingBookmark, sshPath, conptyExe, sshSessions] = await Promise.all([
+      const [{ list: devices, details: deviceDetails }, hubInfo, mobaInfo, pendingBookmark, sshPath, conptyExe, sshSessions, telnetSessions] = await Promise.all([
         ports(true),
         findHub(),
         findMoba(),
         isPendingBookmark(),
         findSsh(),
         findConptyExe(),
-        listActiveSshSessions()
+        listActiveSshSessions(),
+        listActiveTelnetSessions()
       ]);
       const stableMcp = path.join(configDir, 'mcp', 'benchrelay-mcp.mjs');
       const mcpScript = (await present(stableMcp)) ? stableMcp : path.join(dir, 'mcp.mjs');
       const aiCfg = config.ai && typeof config.ai === 'object' ? config.ai : {};
       const sshCfg = config.ssh && typeof config.ssh === 'object' ? config.ssh : {};
+      const telnetCfg = config.telnet && typeof config.telnet === 'object' ? config.telnet : {};
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify({
         devices,
         deviceDetails,
@@ -744,7 +921,15 @@ const server = http.createServer(async (req, res) => {
           sshPath,
           hasConpty: conptyExe !== 'direct'
         },
+        telnet: {
+          alias: telnetCfg.alias || '',
+          host: telnetCfg.host || '',
+          port: Number.isInteger(telnetCfg.port) ? telnetCfg.port : 23,
+          mode: telnetCfg.mode === 'bookmark' ? 'bookmark' : 'direct',
+          bookmark: telnetCfg.bookmark || ''
+        },
         sshSessions,
+        telnetSessions,
         mcp: {
           nodeExe: process.execPath,
           scriptPath: mcpScript
@@ -754,8 +939,8 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (req.method === 'GET' && url.pathname === '/api/sessions') {
-      const [sessions, sshSessions] = await Promise.all([listActiveSessions(), listActiveSshSessions()]);
-      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify({ sessions, sshSessions }));
+      const [sessions, sshSessions, telnetSessions] = await Promise.all([listActiveSessions(), listActiveSshSessions(), listActiveTelnetSessions()]);
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify({ sessions, sshSessions, telnetSessions }));
       return;
     }
 
@@ -915,10 +1100,11 @@ const server = http.createServer(async (req, res) => {
       const prevKey = config.ai?.apiKey || '';
       const apiKey = data.clearKey ? '' : (typeof data.apiKey === 'string' && data.apiKey.trim() ? data.apiKey.trim() : prevKey);
       await saveConfig({ ...config, ai: { enabled, baseUrl, apiKey, model } });
-      const [active, activeSsh] = await Promise.all([listActiveSessions(), listActiveSshSessions()]);
+      const [active, activeSsh, activeTelnet] = await Promise.all([listActiveSessions(), listActiveSshSessions(), listActiveTelnetSessions()]);
       await Promise.all([
         ...active.map(s => sessionControl(s.com, { action: 'reload-ai' }, 400).catch(() => {})),
-        ...activeSsh.map(s => sshControl(s.id, { action: 'reload-ai' }, 400).catch(() => {}))
+        ...activeSsh.map(s => sshControl(s.id, { action: 'reload-ai' }, 400).catch(() => {})),
+        ...activeTelnet.map(s => telnetControl(s.id, { action: 'reload-ai' }, 400).catch(() => {}))
       ]);
       res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({
         ok: true,
@@ -1054,6 +1240,90 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'POST' && url.pathname === '/api/ssh/stop') {
       const data = await readJsonBody(req, 1024);
       const state = await sshControl(String(data.id || ''), { action: 'stop' });
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify(state));
+      return;
+    }
+
+    if (req.method === 'GET' && url.pathname === '/api/telnet/history') {
+      await telnetHistoryQueue;
+      const history = await readTelnetHistory();
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify({ history }));
+      return;
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/telnet/history/edit') {
+      const data = await readJsonBody(req, 4096);
+      const id = data.id;
+      const host = String(data.host || '').trim();
+      const portNum = Number(data.port || 23);
+      const alias = String(data.alias || '').replace(/[\r\n\x00-\x1f\x7f]/g, '').trim().slice(0, 40);
+      const mode = data.mode;
+      if (
+        typeof id !== 'string' ||
+        !/^[a-f0-9]{24}$/.test(id) ||
+        !/^[A-Za-z0-9._:-]{1,253}$/.test(host) ||
+        !Number.isInteger(portNum) || portNum < 1 || portNum > 65535 ||
+        !['direct', 'bookmark'].includes(mode)
+      ) {
+        throw Error('请检查 Telnet 主机 IP、端口和打开方式。');
+      }
+      const bookmark = mode === 'bookmark' && typeof data.bookmark === 'string' ? data.bookmark.trim() : '';
+      if (mode === 'bookmark' && (!bookmark || bookmark.length > 120 || /[\x00-\x1f]/.test(bookmark))) {
+        throw Error('请输入 MobaXterm 中已保存的自定义脚本会话名称。');
+      }
+      await updateTelnetHistory(items => {
+        if (!items.some(x => x.id === id)) throw Error('该 Telnet 历史记录已不存在。');
+        return items.map(x => (x.id === id ? { id, alias, host, port: portNum, mode, bookmark } : x));
+      });
+      res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ ok: true }));
+      return;
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/telnet/history/delete') {
+      const { id } = await readJsonBody(req);
+      if (typeof id !== 'string' || !/^[-a-f0-9]{24}$/.test(id)) throw Error('Invalid Telnet history entry.');
+      await updateTelnetHistory(items => items.filter(x => x.id !== id));
+      res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ ok: true }));
+      return;
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/telnet/open') {
+      const data = await readJsonBody(req, 4096);
+      const host = String(data.host || '').trim();
+      const portNum = Number(data.port || 23);
+      const alias = String(data.alias || '').replace(/[\r\n\x00-\x1f\x7f]/g, '').trim().slice(0, 40);
+      const mode = data.mode || 'direct';
+      const bookmark = mode === 'bookmark' ? String(data.bookmark || '').trim() : '';
+      const launchId = crypto.randomBytes(16).toString('hex');
+      const launched = await launchTelnet(host, portNum, mode, bookmark, launchId);
+      await saveConfig({ ...config, telnet: { alias, host: launched.host, port: launched.port, mode, bookmark } }).catch(() => {});
+      let historySaved = true;
+      try { await rememberTelnet({ alias, host: launched.host, port: launched.port, mode, bookmark }); } catch { historySaved = false; }
+      res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({
+        ok: true,
+        historySaved,
+        launchId,
+        defaultMode: config.defaultMode === 'readwrite' ? 'readwrite' : 'readonly',
+        session: launched
+      }));
+      return;
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/telnet/permission') {
+      const data = await readJsonBody(req, 1024);
+      const state = await telnetControl(String(data.id || ''), {
+        action: 'set',
+        mode: data.mode,
+        launchId: data.launchId,
+        generation: data.generation
+      });
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify(state));
+      return;
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/telnet/stop') {
+      const data = await readJsonBody(req, 1024);
+      const state = await telnetControl(String(data.id || ''), { action: 'stop', launchId: data.launchId });
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify(state));
       return;
     }

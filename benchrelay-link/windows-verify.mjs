@@ -5,7 +5,8 @@ import http from 'node:http';
 import net from 'node:net';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
-import { execFileSync, spawn } from 'node:child_process';
+import { execFile, execFileSync, spawn } from 'node:child_process';
+import { promisify } from 'node:util';
 
 if (process.platform !== 'win32') {
   console.log('SKIP: windows-verify.mjs is intended for Windows.');
@@ -188,8 +189,15 @@ try {
     'quick-ssh-history-list', 'ssh-history-list', 'ssh-history-editor',
     'edit-ssh-alias', 'edit-ssh-target', 'edit-ssh-port', 'edit-ssh-cwd',
     'edit-ssh-mode', 'edit-ssh-bookmark', 'edit-ssh-bookmark-wrap', 'edit-ssh-ytmux',
-    'edit-ssh-save', 'edit-ssh-cancel', 'hist-tab-serial', 'hist-tab-ssh',
-    'serial-history-panel', 'ssh-history-panel', 'goto-ssh-history-quick'
+    'edit-ssh-save', 'edit-ssh-cancel', 'hist-tab-serial', 'hist-tab-telnet', 'hist-tab-ssh',
+    'serial-history-panel', 'telnet-history-panel', 'ssh-history-panel', 'goto-ssh-history-quick',
+    'telnet-host', 'telnet-port', 'telnet-alias', 'telnet-launchmode', 'telnet-bookmark',
+    'telnet-bookmark-options', 'telnet-bookmark-warn', 'telnet-bookmark-command',
+    'copy-telnet-bookmark-cmd', 'telnet-cancel-pending', 'open-telnet', 'telnet-sessions-list',
+    'quick-telnet-history-list', 'telnet-history-list', 'telnet-history-editor',
+    'edit-telnet-alias', 'edit-telnet-host', 'edit-telnet-port', 'edit-telnet-mode',
+    'edit-telnet-bookmark', 'edit-telnet-bookmark-wrap', 'edit-telnet-save', 'edit-telnet-cancel',
+    'goto-telnet-history-quick'
   ];
   const els = Object.fromEntries(ids.map(id => [id, new El()]));
   els.baud.value = '1500000';
@@ -506,6 +514,131 @@ func main() {
     assert.equal(sshHistApi.history[0].mode, 'bookmark');
 
     await fetch(new URL('/api/bookmark-cancel', url), { method: 'POST', headers, body: '{}' });
+
+    // Verify Telnet bridge: RFC IAC negotiation, readonly default + Ctrl+G toggle, Ctrl+F hints, relay.mjs --telnet, UI/API history
+    const telnetServer = net.createServer(sock => {
+      sock.on('error', () => {});
+      // Send WILL ECHO, WILL SGA, DO TTYPE, DO NAWS, SB TTYPE SEND SE, then router prompt
+      sock.write(Buffer.from([
+        255, 251, 1, 255, 251, 3, 255, 253, 24, 255, 253, 31,
+        255, 250, 24, 1, 255, 240
+      ]));
+      sock.write('root@MeshLink:~# ');
+      let line = '';
+      sock.on('data', chunk => {
+        for (let i = 0; i < chunk.length; i++) {
+          const b = chunk[i];
+          if (b === 255) { // Skip incoming IAC responses in mock
+            if (i + 1 < chunk.length && (chunk[i + 1] === 251 || chunk[i + 1] === 252 || chunk[i + 1] === 253 || chunk[i + 1] === 254)) {
+              i += 2;
+            } else if (i + 1 < chunk.length && chunk[i + 1] === 250) {
+              while (i + 1 < chunk.length && !(chunk[i] === 255 && chunk[i + 1] === 240)) i++;
+              i++;
+            }
+            continue;
+          }
+          if (b === 13 || b === 10) {
+            const cmd = line.trim();
+            line = '';
+            sock.write('\r\n');
+            if (cmd === 'uname -a') sock.write('Linux MeshLink 5.4.194 aarch64\r\n');
+            sock.write('root@MeshLink:~# ');
+          } else if (b === 3) {
+            line = '';
+            sock.write('^C\r\nroot@MeshLink:~# ');
+          } else if (b >= 32 && b <= 126) {
+            line += String.fromCharCode(b);
+            sock.write(Buffer.from([b]));
+          }
+        }
+      });
+    });
+    await new Promise(resolve => telnetServer.listen(0, '127.0.0.1', resolve));
+    const mockTelnetPort = telnetServer.address().port;
+    try {
+      const telnetProc = spawnChild('telnet-session.mjs', ['tn_test1', '127.0.0.1', String(mockTelnetPort), '66666666666666666666666666666666', 'direct']);
+      await until(() => telnetProc.out.includes('root@MeshLink:~#'), 'Telnet connected & stripped IAC cleanly');
+      assert(!telnetProc.out.includes('\xff'), 'Telnet output must not leak raw IAC bytes');
+
+      // Readonly default blocks relay.mjs write --telnet
+      await assert.rejects(
+        () => promisify(execFile)(process.execPath, [relayScript, 'write', '--telnet', `127.0.0.1:${mockTelnetPort}`, '--agent', 'glm', '--delay', '0', '--cmd', 'uname -a'], {
+          env: { ...process.env, LOCALAPPDATA: local }
+        }),
+        'Telnet session starts readonly and rejects write'
+      );
+
+      // Ctrl+F ghost completion works on Telnet using serial embedded dictionary
+      const tnGhostStart = telnetProc.out.length;
+      telnetProc.stdin.write('iwpriv ra0 show dr');
+      await until(() => telnetProc.out.slice(tnGhostStart).includes('\x1b[90miverinfo'), 'Telnet inline ghost hint rendered');
+      telnetProc.stdin.write(Buffer.from([6])); // Ctrl+F accepts
+      await until(() => telnetProc.out.slice(tnGhostStart).split('\x1b[K').pop().includes('iverinfo'), 'Telnet Ctrl+F accepted completion');
+      telnetProc.stdin.write(Buffer.from([3])); // Ctrl+C
+      await until(() => telnetProc.out.slice(tnGhostStart).includes('^C'), 'Telnet prompt cleared after Ctrl+C');
+
+      // Unlock via /api/telnet/permission -> readwrite, run relay.mjs write --telnet, then revoke via Ctrl+G
+      const tnSessRes = await (await fetch(new URL('/api/sessions', url), { headers })).json();
+      assert.equal(tnSessRes.telnetSessions.length, 1);
+      assert.equal(tnSessRes.telnetSessions[0].mode, 'readonly');
+
+      const tnPermRes = await (await fetch(new URL('/api/telnet/permission', url), {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          id: 'tn_test1',
+          mode: 'readwrite',
+          launchId: tnSessRes.telnetSessions[0].launchId,
+          generation: tnSessRes.telnetSessions[0].generation
+        })
+      })).json();
+      assert.equal(tnPermRes.mode, 'readwrite');
+
+      const beforeTnNotice = telnetProc.out.length;
+      const { stdout: tnWriteOut } = await promisify(execFile)(
+        process.execPath,
+        [relayScript, 'write', '--telnet', `127.0.0.1:${mockTelnetPort}`, '--agent', 'glm', '--delay', '0', '--cmd', 'uname -a'],
+        { env: { ...process.env, LOCALAPPDATA: local }, encoding: 'utf8' }
+      );
+      assert(tnWriteOut.includes('Linux MeshLink 5.4.194'), 'relay.mjs --telnet executed command cleanly');
+      await until(() => telnetProc.out.slice(beforeTnNotice).includes('WRITE START') && telnetProc.out.slice(beforeTnNotice).includes('[glm-5.3-flash]'), 'Telnet shows local GLM notice banner');
+
+      const beforeRevokeTn = telnetProc.out.length;
+      telnetProc.stdin.write(Buffer.from([7])); // Ctrl+G back to readonly
+      await until(() => telnetProc.out.slice(beforeRevokeTn).includes('read-only enabled'), 'Telnet Ctrl+G revokes write cleanly');
+
+      // Stop Telnet session via /api/telnet/stop
+      const tnStopRes = await fetch(new URL('/api/telnet/stop', url), {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ id: 'tn_test1', launchId: '66666666666666666666666666666666' })
+      });
+      assert.equal(tnStopRes.status, 200);
+      await until(() => telnetProc.closed, 'Telnet session stopped cleanly via /api/telnet/stop');
+
+      // Verify Telnet UI open + persistent common history + edit/delete
+      els['telnet-host'].value = '192.168.30.1';
+      els['telnet-port'].value = '23';
+      els['telnet-alias'].value = '主路由 Telnet';
+      els['telnet-launchmode'].value = 'direct';
+      await els['open-telnet'].onclick();
+      const tnHist = await (await fetch(new URL('/api/telnet/history', url), { headers })).json();
+      assert.equal(tnHist.history.length, 1);
+      assert.equal(tnHist.history[0].host, '192.168.30.1');
+      assert.equal(tnHist.history[0].port, 23);
+      assert.equal(tnHist.history[0].alias, '主路由 Telnet');
+
+      const tnEditRes = await (await fetch(new URL('/api/telnet/history/edit', url), {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ id: tnHist.history[0].id, alias: '测试路由器', host: '192.168.30.1', port: 2323, mode: 'direct', bookmark: '' })
+      })).json();
+      assert.equal(tnEditRes.ok, true);
+      const tnHistAfter = await (await fetch(new URL('/api/telnet/history', url), { headers })).json();
+      assert.equal(tnHistAfter.history[0].port, 2323);
+    } finally {
+      telnetServer.close();
+    }
   } finally {
     mockAiServer.close();
   }

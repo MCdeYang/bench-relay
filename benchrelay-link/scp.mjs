@@ -53,6 +53,28 @@ export function normalizeLocalPath(inputPath) {
   return path.resolve(raw);
 }
 
+async function readNetworkDriveLabels() {
+  const map = new Map();
+  try {
+    const { stdout } = await execute('cmd.exe', ['/d', '/c', 'chcp 65001>nul && reg query HKCU\\Network /s'], { windowsHide: true, timeout: 2500 });
+    let curLetter = '';
+    for (const rawLine of stdout.split(/\r?\n/)) {
+      const line = rawLine.trim();
+      const hdr = line.match(/^HKEY_CURRENT_USER\\Network\\([A-Za-z])$/i);
+      if (hdr) {
+        curLetter = hdr[1].toUpperCase() + ':\\';
+        if (!map.has(curLetter)) map.set(curLetter, '');
+        continue;
+      }
+      if (curLetter) {
+        const rp = line.match(/^RemotePath\s+REG_(?:SZ|EXPAND_SZ)\s+(.+)$/i);
+        if (rp) map.set(curLetter, rp[1].trim());
+      }
+    }
+  } catch {}
+  return map;
+}
+
 export async function listLocalDrives() {
   const home = os.homedir();
   const quickPaths = [];
@@ -72,34 +94,42 @@ export async function listLocalDrives() {
     return { drives: [{ path: '/', type: 'Fixed', label: 'Root', totalBytes: 0, freeBytes: 0 }], quickPaths };
   }
 
+  const netLabels = await readNetworkDriveLabels();
+  const driveSet = new Set(netLabels.keys());
   try {
-    const ps = [
-      "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8;",
-      "[System.IO.DriveInfo]::GetDrives() | Where-Object { $_.IsReady } | ForEach-Object {",
-      "  $lbl = ($_.VolumeLabel -replace '[\\r\\n\\t]', ' ').Trim();",
-      "  \"$($_.Name)`t$($_.DriveType)`t$lbl`t$($_.TotalSize)`t$($_.AvailableFreeSpace)\"",
-      "}"
-    ].join(' ');
-    const { stdout } = await execute('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { windowsHide: true, timeout: 4000 });
-    const drives = stdout
-      .split(/\r?\n/)
-      .map(line => line.trim())
-      .filter(Boolean)
-      .map(line => {
-        const [p, type, label, total, free] = line.split('\t');
-        return {
-          path: p,
-          type: type || 'Fixed',
-          label: label || '',
-          totalBytes: Number(total) || 0,
-          freeBytes: Number(free) || 0
-        };
-      })
-      .filter(d => d.path);
-    return { drives, quickPaths };
-  } catch {
-    return { drives: [{ path: 'C:\\', type: 'Fixed', label: '', totalBytes: 0, freeBytes: 0 }], quickPaths };
+    const { stdout } = await execute('fsutil.exe', ['fsinfo', 'drives'], { windowsHide: true, timeout: 2500 });
+    for (const m of stdout.matchAll(/\b([A-Za-z]:\\)/g)) {
+      driveSet.add(m[1].toUpperCase());
+    }
+  } catch {}
+
+  if (driveSet.size === 0) {
+    for (const ch of 'CDEFGHIJKLMNOPQRSTUVWXYZ') {
+      const p = `${ch}:\\`;
+      try {
+        await fs.access(p);
+        driveSet.add(p);
+      } catch {}
+    }
   }
+
+  const drives = [...driveSet]
+    .sort((a, b) => a.localeCompare(b))
+    .map(p => {
+      const unc = netLabels.get(p);
+      return {
+        path: p,
+        type: unc !== undefined ? 'Network' : 'Fixed',
+        label: unc || (unc !== undefined ? '网络映射盘' : ''),
+        totalBytes: 0,
+        freeBytes: 0
+      };
+    });
+
+  return {
+    drives: drives.length ? drives : [{ path: 'C:\\', type: 'Fixed', label: '', totalBytes: 0, freeBytes: 0 }],
+    quickPaths
+  };
 }
 
 export async function listLocalDir(dirPath) {
@@ -203,14 +233,15 @@ function remoteCdSnippet(remotePath) {
   return `cd -- ${posixQuote(clean)}`;
 }
 
-async function withAskpassEnv(password, fn) {
+async function withAskpassEnv(password, fn, forceAskpass = false) {
   const pw = typeof password === 'string' ? password : '';
-  if (!pw) {
+  if (!pw && !forceAskpass) {
     return fn({ env: { ...process.env }, hasPassword: false });
   }
   if (process.platform === 'win32') {
     const tmpCmd = path.join(os.tmpdir(), `br-askpass-${crypto.randomBytes(8).toString('hex')}.cmd`);
-    await fs.writeFile(tmpCmd, '@echo off\r\necho %BENCHRELAY_ASKPASS_VAL%\r\n', { mode: 0o700 });
+    const nodeCmd = `@"${process.execPath}" -e "process.stdout.write(process.env.BENCHRELAY_ASKPASS_VAL||'')"`;
+    await fs.writeFile(tmpCmd, `@echo off\r\n${nodeCmd}\r\n`, { mode: 0o700 });
     try {
       return await fn({
         hasPassword: true,
@@ -227,6 +258,18 @@ async function withAskpassEnv(password, fn) {
     }
   }
   return fn({ env: { ...process.env }, hasPassword: false });
+}
+
+async function runWithBoardAuth(password, action) {
+  try {
+    return await withAskpassEnv(password, action, false);
+  } catch (err) {
+    const msg = String(err?.stderr || err?.message || '');
+    if (!password && /Permission denied|publickey|password/i.test(msg)) {
+      return await withAskpassEnv('', action, true);
+    }
+    throw err;
+  }
 }
 
 function buildSshBaseArgs(spec, { isScp = false, hasPassword = false } = {}) {
@@ -249,7 +292,7 @@ function buildSshBaseArgs(spec, { isScp = false, hasPassword = false } = {}) {
 function explainSshFailure(err, site) {
   const msg = String(err?.stderr || err?.message || '').trim();
   if (/Permission denied|publickey|password/i.test(msg)) {
-    return `认证失败 (${site.target}:${site.port})：请确认已配置 SSH 公钥/私钥，或填写临时连接密码。`;
+    return `认证失败 (${site.target}:${site.port})：开发板需要密码或公钥。请在上方密码框输入板子密码（或指定私钥）后再点连接。`;
   }
   if (/Could not resolve hostname|Connection timed out|Connection refused|No route/i.test(msg)) {
     return `无法连接到 ${site.target}:${site.port}：${msg.split(/\r?\n/)[0]}`;
@@ -319,7 +362,7 @@ export async function listRemoteDir(sshExe, rawSite, remotePath, password = '') 
   const cleanRemote = sanitizeRemotePath(remotePath);
   const script = `${remoteCdSnippet(cleanRemote)} && pwd && LC_ALL=C ls -la`;
   try {
-    return await withAskpassEnv(password, async ({ env, hasPassword }) => {
+    return await runWithBoardAuth(password, async ({ env, hasPassword }) => {
       const args = [...buildSshBaseArgs(site, { isScp: false, hasPassword }), site.target, script];
       const { stdout } = await execute(sshExe, args, { env, windowsHide: true, timeout: 15000, maxBuffer: 4 * 1024 * 1024 });
       return parseLsLaOutput(stdout, cleanRemote.startsWith('/') ? cleanRemote : '/');
@@ -344,7 +387,7 @@ export async function createRemoteDir(sshExe, rawSite, parentPath, folderName, p
       : posixQuote((base === '/' ? '' : base.replace(/\/+$/, '')) + '/' + name);
   const script = `mkdir -p -- ${targetExpr}`;
   try {
-    await withAskpassEnv(password, async ({ env, hasPassword }) => {
+    await runWithBoardAuth(password, async ({ env, hasPassword }) => {
       const args = [...buildSshBaseArgs(site, { isScp: false, hasPassword }), site.target, script];
       await execute(sshExe, args, { env, windowsHide: true, timeout: 15000 });
     });
@@ -362,7 +405,7 @@ export async function readRemotePreview(sshExe, rawSite, remoteFilePath, passwor
   const quoted = cleanFile.startsWith('~/') ? `~/${posixQuote(cleanFile.slice(2))}` : posixQuote(cleanFile);
   const script = `if [ ! -f ${quoted} ]; then echo '__ERR_NOT_FILE__'; exit 2; fi; wc -c < ${quoted}; head -c 131072 ${quoted}`;
   try {
-    return await withAskpassEnv(password, async ({ env, hasPassword }) => {
+    return await runWithBoardAuth(password, async ({ env, hasPassword }) => {
       const args = [...buildSshBaseArgs(site, { isScp: false, hasPassword }), site.target, script];
       const { stdout } = await execute(sshExe, args, { env, windowsHide: true, timeout: 15000, maxBuffer: 512 * 1024 });
       if (stdout.startsWith('__ERR_NOT_FILE__')) throw Error('仅支持查看常规远端文件。');
@@ -398,7 +441,7 @@ export async function transferScp({ scpExe, site: rawSite, direction, localDir, 
   const results = [];
   let usedLegacyScp = Boolean(site.legacyScp);
 
-  await withAskpassEnv(password, async ({ env, hasPassword }) => {
+  await runWithBoardAuth(password, async ({ env, hasPassword }) => {
     for (const item of items) {
       let srcArg = '';
       let dstArg = '';

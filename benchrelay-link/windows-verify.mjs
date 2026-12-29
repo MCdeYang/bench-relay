@@ -716,7 +716,7 @@ func main() {
   // Part 2b: Verify tray preference, editable SSH/SCP target sites, circular orbs & WinSCP dual-pane SCP E2E
   const headers2 = { 'X-BenchRelay-Token': token2, 'Content-Type': 'application/json' };
   assert(html2.includes('view-overview') && html2.includes('orb-ssh') && html2.includes('orb-serial') && html2.includes('orb-telnet'), 'UI includes overview circular orb showcase');
-  assert(!html2.includes('@keyframes orbPulse') && !html2.includes('@keyframes orbBreathe'), 'no flashing orb keyframes');
+  assert(!html2.includes('@keyframes orbPulse') && html2.includes('@keyframes orbBreathSlow'), 'uses smooth breathing orb keyframes without strobe pulse');
   assert(html2.includes('hide-to-tray-btn') && html2.includes('view-ssh') && html2.includes('scp-upload-btn') && html2.includes('runScpUploadOsFiles'), 'UI includes tray button and WinSCP dual-pane + drag-drop controls');
 
   // Verify closeToTray preference persistence

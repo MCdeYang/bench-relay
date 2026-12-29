@@ -1090,9 +1090,24 @@ details summary {
   gap: 5px;
 }
 
-/* Circular Status Orbs */
+/* Circular Status Orbs (Smooth Breathing Halo) */
 @keyframes orbSpin {
   to { transform: rotate(360deg); }
+}
+
+@keyframes orbBreathSlow {
+  0%, 100% { transform: scale(0.92); opacity: 0.14; }
+  50%      { transform: scale(1.12); opacity: 0.36; }
+}
+
+@keyframes orbBreathConnected {
+  0%, 100% { transform: scale(0.94); opacity: 0.22; }
+  50%      { transform: scale(1.15); opacity: 0.52; }
+}
+
+@keyframes orbBreathBusy {
+  0%, 100% { transform: scale(0.92); opacity: 0.24; }
+  50%      { transform: scale(1.16); opacity: 0.58; }
 }
 
 .overview-stage {
@@ -1159,12 +1174,17 @@ details summary {
 
 .orb-pulse-ring {
   position: absolute;
-  inset: -4px;
+  inset: -10px;
   border-radius: 50%;
-  border: 2px solid var(--orb-color, var(--accent));
-  opacity: 0;
+  background: radial-gradient(circle, var(--orb-color, var(--accent)) 0%, transparent 68%);
+  filter: blur(7px);
+  opacity: 0.14;
   pointer-events: none;
+  will-change: transform, opacity;
+  animation: orbBreathSlow 4.4s ease-in-out infinite;
 }
+.orb-card:nth-child(2) .orb-pulse-ring { animation-delay: -1.4s; }
+.orb-card:nth-child(3) .orb-pulse-ring { animation-delay: -2.8s; }
 
 .orb-spinner-ring {
   position: absolute;
@@ -1236,12 +1256,15 @@ details summary {
 .orb-wrap[data-proto="telnet"] { --orb-color: #8b5cf6; }
 
 .orb-wrap[data-state="idle"] .orb-spinner-ring {
-  opacity: 0.18;
+  opacity: 0.16;
 }
 
+.orb-wrap[data-state="busy"] .orb-pulse-ring {
+  animation: orbBreathBusy 1.9s ease-in-out infinite;
+}
 .orb-wrap[data-state="busy"] .orb-spinner-ring {
-  opacity: 0.95;
-  animation: orbSpin 1.35s linear infinite;
+  opacity: 0.9;
+  animation: orbSpin 1.6s linear infinite;
 }
 .orb-wrap[data-state="busy"] .orb-btn {
   border-color: var(--orb-color, var(--accent));
@@ -1250,18 +1273,23 @@ details summary {
 .orb-wrap[data-state="connected"] {
   --orb-color: var(--ok);
 }
+.orb-wrap[data-state="connected"] .orb-pulse-ring {
+  animation: orbBreathConnected 4s ease-in-out infinite;
+}
 .orb-wrap[data-state="connected"] .orb-btn {
   border-color: var(--ok);
   background: radial-gradient(circle at 35% 25%, var(--ok-bg), var(--tonal-1) 78%);
   box-shadow: 0 0 0 3px var(--ok-bg), var(--surface-shadow);
 }
 .orb-wrap[data-state="connected"] .orb-spinner-ring {
-  opacity: 0.45;
-  animation: orbSpin 14s linear infinite;
+  opacity: 0.28;
 }
 
 .orb-wrap[data-state="readwrite"] {
   --orb-color: var(--warn);
+}
+.orb-wrap[data-state="readwrite"] .orb-pulse-ring {
+  animation: orbBreathConnected 3.2s ease-in-out infinite;
 }
 .orb-wrap[data-state="readwrite"] .orb-btn {
   border-color: var(--warn);
@@ -1269,8 +1297,7 @@ details summary {
   box-shadow: 0 0 0 3px var(--warn-bg), var(--surface-shadow);
 }
 .orb-wrap[data-state="readwrite"] .orb-spinner-ring {
-  opacity: 0.52;
-  animation: orbSpin 10s linear infinite;
+  opacity: 0.34;
 }
 
 .orb-sub {
@@ -1429,7 +1456,8 @@ details summary {
 }
 
 .scp-drive-sel {
-  width: 96px;
+  width: 150px;
+  max-width: 165px;
   height: 24px;
   padding: 0 6px;
   font-size: 11px;
@@ -4794,7 +4822,10 @@ async function loadLocalDrivesAndInit() {
   if (sel && sel.replaceChildren && sel.add) {
     sel.replaceChildren();
     for (const d of (data.drives || [])) {
-      sel.add(new Option(d.path + (d.label ? ' ' + d.label : ''), d.path));
+      const lbl = d.type === 'Network'
+        ? (d.path + ' [网络 ' + (d.label || '') + ']').trim()
+        : (d.path + (d.label ? ' ' + d.label : ''));
+      sel.add(new Option(lbl, d.path));
     }
     sel.onchange = () => { if (sel.value) loadLocalDirectory(sel.value); };
   }
@@ -4854,6 +4885,10 @@ async function loadRemoteDirectory(remotePath) {
   } catch (e) {
     if (tag) { tag.textContent = '连接失败'; tag.className = 'tag err'; }
     appendScpLog('远端目录读取失败: ' + e.message, 'err');
+    if (String(e.message || '').includes('认证失败')) {
+      const pw = document.getElementById('scp-session-password');
+      pw?.focus?.();
+    }
     message(e.message, true);
   }
 }

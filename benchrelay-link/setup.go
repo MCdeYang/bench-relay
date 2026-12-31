@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 	"unsafe"
 
 	webview2 "github.com/jchv/go-webview2"
@@ -282,10 +283,37 @@ func canInstallInto(p installPaths) error {
 	return nil
 }
 
+func stopRunningAppForUpgrade() {
+	if os.Getenv("BENCHRELAY_INSTALL_TEST") == "1" {
+		return
+	}
+	user32 := syscall.NewLazyDLL("user32.dll")
+	regMsg := user32.NewProc("RegisterWindowMessageW")
+	findWnd := user32.NewProc("FindWindowW")
+	postMsg := user32.NewProc("PostMessageW")
+	cls, _ := syscall.UTF16PtrFromString("webview")
+	ttl, _ := syscall.UTF16PtrFromString(displayName)
+	qStr, _ := syscall.UTF16PtrFromString("BenchRelayLinkQuitWindowV1")
+	wmQuit, _, _ := regMsg.Call(uintptr(unsafe.Pointer(qStr)))
+	if h, _, _ := findWnd.Call(uintptr(unsafe.Pointer(cls)), uintptr(unsafe.Pointer(ttl))); h != 0 && wmQuit != 0 {
+		postMsg.Call(h, wmQuit, 0, 0)
+		for i := 0; i < 15; i++ {
+			time.Sleep(100 * time.Millisecond)
+			if h2, _, _ := findWnd.Call(uintptr(unsafe.Pointer(cls)), uintptr(unsafe.Pointer(ttl))); h2 == 0 {
+				break
+			}
+		}
+	}
+	// Fallback if an older build (without wmQuit handler) is still resident in tray
+	_ = command("taskkill.exe", "/F", "/IM", "BenchRelay-Link.exe")
+	time.Sleep(150 * time.Millisecond)
+}
+
 func performInstall(p installPaths, withStartMenu, withDesktop bool) error {
 	if err := canInstallInto(p); err != nil {
 		return err
 	}
+	stopRunningAppForUpgrade()
 	if e := os.MkdirAll(p.dir, 0700); e != nil {
 		return e
 	}

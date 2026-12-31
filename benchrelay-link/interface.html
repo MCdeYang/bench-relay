@@ -1096,90 +1096,28 @@ details summary {
 }
 
 @keyframes orbBreathSlow {
-  0%, 100% { transform: scale(0.98); opacity: 0.08; }
-  50%      { transform: scale(1.06); opacity: 0.24; }
+  0%, 100% { transform: scale(1); opacity: 0.08; }
+  50%      { transform: scale(1.04); opacity: 0.20; }
 }
 
 @keyframes orbBreathConnected {
-  0%, 100% { transform: scale(0.98); opacity: 0.14; }
-  50%      { transform: scale(1.07); opacity: 0.38; }
+  0%, 100% { transform: scale(1); opacity: 0.14; }
+  50%      { transform: scale(1.05); opacity: 0.34; }
 }
 
 @keyframes orbBreathBusy {
-  0%, 100% { transform: scale(0.97); opacity: 0.18; }
-  50%      { transform: scale(1.08); opacity: 0.44; }
-}
-
-.overview-stage {
-  max-width: 980px;
-  margin: 0 auto;
-  display: grid;
-  gap: 14px;
-}
-
-.orb-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(220px, 1fr));
-  gap: 14px;
-}
-
-.orb-card {
-  background-color: var(--tonal-2);
-  background-image: var(--sheen);
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  padding: 18px 16px 16px;
-  box-shadow: var(--surface-shadow);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-  gap: 10px;
-  transition: border-color 0.2s, transform 0.24s var(--ease-spring);
-}
-.orb-card:hover {
-  border-color: var(--border-strong);
-  transform: translateY(-2px);
-}
-
-.orb-card-head {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-}
-
-.orb-card-title {
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--text);
-}
-
-.orb-wrap {
-  position: relative;
-  width: 134px;
-  height: 134px;
-  display: grid;
-  place-items: center;
-  margin: 4px 0;
-}
-
-.orb-wrap.compact {
-  width: 78px;
-  height: 78px;
-  margin: 0;
-  flex-shrink: 0;
+  0%, 100% { transform: scale(0.99); opacity: 0.16; }
+  50%      { transform: scale(1.06); opacity: 0.38; }
 }
 
 .orb-pulse-ring {
   position: absolute;
-  inset: -12px;
+  inset: -10px;
   border-radius: 50%;
-  background: radial-gradient(circle, var(--orb-color, var(--accent)) 0%, transparent 66%);
-  opacity: 0.10;
+  background: radial-gradient(circle, var(--orb-color, var(--accent)) 0%, transparent 64%);
+  opacity: 0.12;
   pointer-events: none;
-  animation: orbBreathSlow 8s ease-in-out infinite;
+  animation: orbBreathSlow 9s ease-in-out infinite;
 }
 
 .orb-spinner-ring {
@@ -1270,7 +1208,7 @@ details summary {
   --orb-color: var(--ok);
 }
 .orb-wrap[data-state="connected"] .orb-pulse-ring {
-  animation: orbBreathConnected 6.5s ease-in-out infinite;
+  animation: orbBreathConnected 7s ease-in-out infinite;
 }
 .orb-wrap[data-state="connected"] .orb-btn {
   border-color: var(--ok);
@@ -1285,7 +1223,7 @@ details summary {
   --orb-color: var(--warn);
 }
 .orb-wrap[data-state="readwrite"] .orb-pulse-ring {
-  animation: orbBreathConnected 5.5s ease-in-out infinite;
+  animation: orbBreathConnected 6s ease-in-out infinite;
 }
 .orb-wrap[data-state="readwrite"] .orb-btn {
   border-color: var(--warn);

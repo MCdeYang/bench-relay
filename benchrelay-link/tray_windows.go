@@ -118,6 +118,7 @@ var (
 var (
 	wmTaskbarCreated uintptr
 	wmRestoreMsg     uintptr
+	wmQuitMsg        uintptr
 	trayMgr          *trayController
 )
 
@@ -143,6 +144,11 @@ func initWindowMessages() {
 		p, _ := syscall.UTF16PtrFromString("BenchRelayLinkRestoreWindowV1")
 		r, _, _ := procRegisterWindowMsgW.Call(uintptr(unsafe.Pointer(p)))
 		wmRestoreMsg = r
+	}
+	if wmQuitMsg == 0 {
+		p, _ := syscall.UTF16PtrFromString("BenchRelayLinkQuitWindowV1")
+		r, _, _ := procRegisterWindowMsgW.Call(uintptr(unsafe.Pointer(p)))
+		wmQuitMsg = r
 	}
 }
 
@@ -379,6 +385,10 @@ func trayWndProc(hwnd, msg, wp, lp uintptr) uintptr {
 	}
 	if wmRestoreMsg != 0 && msg == wmRestoreMsg {
 		tc.restore("")
+		return 0
+	}
+	if wmQuitMsg != 0 && msg == wmQuitMsg {
+		tc.quit()
 		return 0
 	}
 	switch msg {

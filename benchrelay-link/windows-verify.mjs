@@ -716,7 +716,8 @@ func main() {
   // Part 2b: Verify tray preference, editable SSH/SCP target sites, circular orbs & WinSCP dual-pane SCP E2E
   const headers2 = { 'X-BenchRelay-Token': token2, 'Content-Type': 'application/json' };
   assert(html2.includes('view-overview') && html2.includes('orb-ssh') && html2.includes('orb-serial') && html2.includes('orb-telnet'), 'UI includes overview circular orb showcase');
-  assert(!html2.includes('@keyframes orbPulse') && html2.includes('@keyframes orbBreathSlow'), 'uses smooth breathing orb keyframes without strobe pulse');
+  assert(html2.includes('.orb-grid {') && html2.includes('.orb-card {') && html2.includes('.orb-wrap {') && html2.includes('@keyframes orbCalmBreath'), 'UI contains complete overview card/orb grid CSS and calm breath animation');
+  assert(!html2.includes('@keyframes orbPulse') && !html2.slice(html2.indexOf('.orb-pulse-ring'), html2.indexOf('.orb-btn')).includes('filter: blur('), 'no flashing blur/pulse inside orb ring');
   assert(html2.includes('hide-to-tray-btn') && html2.includes('view-ssh') && !html2.includes('scp-upload-btn') && html2.includes('runScpUploadItems') && html2.includes('runScpUploadOsFiles'), 'UI includes tray button and pure drag-drop WinSCP panes');
 
   // Verify closeToTray preference persistence
